@@ -78,4 +78,14 @@ class LanguageSelectionTests {
         assertTrue(demoTeleprompterScript(AppLanguage.SPANISH).content.contains("Bienvenidos"))
         assertTrue(demoTeleprompterScript(AppLanguage.SPANISH).content.any { it.code in 0x00C0..0x00FF })
     }
+
+    /** The lens preload is the language's own letters: none for ASCII, the alef-beit for Hebrew, accents for Spanish. */
+    @Test fun theGlyphPackFollowsTheLanguage() {
+        assertTrue(HebrewGlyphEngine.coreCodepoints(AppLanguage.ENGLISH).isEmpty())
+        assertEquals(HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS, HebrewGlyphEngine.coreCodepoints(AppLanguage.HEBREW))
+        val spanish = HebrewGlyphEngine.coreCodepoints(AppLanguage.SPANISH)
+        assertTrue(spanish.containsAll("ÁÉÍÓÚÑÜáéíóúñü¿¡".toList().map { it.code }))
+        assertTrue(spanish.none { it < 0x80 })
+        assertEquals(HebrewGlyphEngine.SPANISH_CORE_CODEPOINTS, spanish)
+    }
 }

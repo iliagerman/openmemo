@@ -133,7 +133,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("App layout", "Tabs, order, start page", Icons.Default.ViewQuilt) { onOpen(SettingsPage.APP_LAYOUT) }
         RowDivider()
-        NavRow("Advanced", "Hebrew glyphs, packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
+        NavRow("Advanced", "Lens letters, packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
     }
 }
 
@@ -794,9 +794,9 @@ private fun TabLayoutRow(app: OpenMemoApp, tab: AppTab, tabs: List<AppTab>) {
 private fun AdvancedSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
     val logs by app.transport.packetLogs.collectAsState()
-    SectionLabel("Hebrew on glasses")
+    SectionLabel("Lens")
     GroupCard {
-        SwitchRow("Upload Hebrew glyphs on connect", s.autoUploadHebrewGlyphs) { v -> app.settingsStore.update { it.copy(autoUploadHebrewGlyphs = v) } }
+        SwitchRow("Send the language's letters on connect", s.autoUploadLanguageGlyphs) { v -> app.settingsStore.update { it.copy(autoUploadLanguageGlyphs = v) } }
         RowDivider()
         SwitchRow("Visual RTL shaping", s.visualRtlOrder) { v -> app.settingsStore.update { it.copy(visualRtlOrder = v) } }
     }

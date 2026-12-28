@@ -119,8 +119,9 @@ data class AppSettings(
     val calendarSyncEnabled: Boolean = true,
     val calendarLookaheadHours: Int = 48,
 
-    // Native Hebrew & RTL (MemoMind firmware LVGL already handles BiDi/RTL natively, so visual reversal defaults OFF)
-    val autoUploadHebrewGlyphs: Boolean = true,
+    // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
+    // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
+    val autoUploadLanguageGlyphs: Boolean = true,
     val visualRtlOrder: Boolean = false,
     val glyphFontSizePx: Int = 24,
 
@@ -302,7 +303,8 @@ class SettingsStore(context: Context) {
             }.getOrDefault(d.longPressAction),
             calendarSyncEnabled = prefs.getBoolean("cal_sync_enabled", d.calendarSyncEnabled),
             calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs", d.calendarLookaheadHours),
-            autoUploadHebrewGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadHebrewGlyphs),
+            // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
+            autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
             glyphFontSizePx = prefs.getInt("glyph_font_px_v2", d.glyphFontSizePx),
             notificationsEnabled = prefs.getBoolean("notif_enabled", d.notificationsEnabled),
@@ -383,7 +385,7 @@ class SettingsStore(context: Context) {
             putString("long_press_action", s.longPressAction.name)
             putBoolean("cal_sync_enabled", s.calendarSyncEnabled)
             putInt("cal_lookahead_hrs", s.calendarLookaheadHours)
-            putBoolean("auto_upload_hebrew", s.autoUploadHebrewGlyphs)
+            putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)
             putBoolean("notif_enabled", s.notificationsEnabled)
