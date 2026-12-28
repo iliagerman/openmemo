@@ -89,6 +89,9 @@ data class TeleprompterScript(
 )
 
 data class AppSettings(
+    // Language: the phone's on a first run; see AppLanguage.
+    val appLanguage: AppLanguage = AppLanguage.fromDevice(),
+
     // Device & Connection
     val lastDeviceAddress: String = "",
     val lastDeviceName: String = AppSettingsDefaults.DEVICE_NAME,
@@ -132,20 +135,7 @@ data class AppSettings(
     val notifUseAllowlist: Boolean = false,
     val allowedPackages: Set<String> = emptySet(),
     val blockedPackages: Set<String> = setOf("android", "com.android.systemui", "com.openmemo.glasses"),
-    val quickReplies: List<String> = listOf(
-        "On my way!",
-        "Call you soon",
-        "In a meeting, text me",
-        "Give me 5 mins",
-        "OK",
-        "Thanks!",
-        "אני בדרך!",
-        "אחזור אליך תכף",
-        "אני בפגישה, שלח הודעה",
-        "עוד 5 דקות",
-        "מעולה, תודה!",
-        "סגור"
-    ),
+    val quickReplies: List<String> = QuickReplies.defaults(appLanguage),
 
     // Teleprompter
     val teleFontSize: Int = 28,
@@ -156,7 +146,8 @@ data class AppSettings(
     val teleVolumeKeyTurn: Boolean = true,
 
     // Voice AI (Custom User Server)
-    val aiLanguage: String = "he-IL",
+    /** Speech language: an [AppLanguage.speechTag]. */
+    val aiLanguage: String = appLanguage.speechTag,
     val speechProvider: SpeechProvider = SpeechProvider.PHONE,
     /** Base address of an OpenAI-compatible server, e.g. https://host:8448 (tools/whisper-server). */
     val speechCustomUrl: String = "",
@@ -193,7 +184,8 @@ data class AppSettings(
     val transcriptionCloud: SpeechProvider = SpeechProvider.OPENAI,
     /** With the phone engine, recordings longer than this go to [transcriptionCloud]; 0 = never. */
     val cloudForLongerThanMin: Int = 0,
-    val transcriptionLanguage: String = "he",
+    /** Transcription language: an [AppLanguage.sttCode] or [DETECT_LANGUAGE]. */
+    val transcriptionLanguage: String = appLanguage.sttCode,
     val autoTranscribe: Boolean = true,
 
     // Device-level display (applied by the glasses to every screen)
@@ -202,7 +194,20 @@ data class AppSettings(
     val screenHeight: Int = 4,
     val screenDistance: Int = 2,
     val screenOnTimeSec: Int = 10
-)
+) {
+    companion object {
+        /** Transcription: let the model find the language of each recording. */
+        const val DETECT_LANGUAGE = "auto"
+        /** Every speech language OpenMemo can ask for, in [AppLanguage]'s order. */
+        val speechTags: List<String> = AppLanguage.entries.map { it.speechTag }
+
+        /** Languages a stored `ai_lang` may hold; anything else falls back to the app language. */
+        val SPEECH_TAGS: Set<String> = speechTags.toSet()
+
+        /** Likewise for the stored `tx_lang`. */
+        val TRANSCRIPTION_CODES: Set<String> = AppLanguage.entries.map { it.sttCode }.toSet() + DETECT_LANGUAGE
+    }
+}
 
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -216,7 +221,7 @@ class SettingsStore(context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private val _scripts = MutableStateFlow(loadScripts())
+    private val _scripts = MutableStateFlow(loadScripts(_settings.value.appLanguage))
     val scripts: StateFlow<List<TeleprompterScript>> = _scripts.asStateFlow()
 
     @Synchronized
@@ -242,15 +247,22 @@ class SettingsStore(context: Context) {
 
     private fun loadSettings(): AppSettings {
         val d = AppSettings()
+
+        // An install made before the app had a language keeps the language its speech setting was already using.
+        val language = AppLanguage.entries.firstOrNull { it.name == prefs.getString("app_language_v1", null) }
+            ?: AppLanguage.fromStored(prefs.getString("ai_lang", null), prefs.getString("tx_lang", null))
+            ?: d.appLanguage
+
         val repliesRaw = prefs.getString("quick_replies_v2", null)
         val replies = if (repliesRaw != null) {
             runCatching {
                 val a = JSONArray(repliesRaw)
                 List(a.length()) { a.getString(it) }
-            }.getOrDefault(d.quickReplies)
-        } else d.quickReplies
+            }.getOrDefault(QuickReplies.defaults(language))
+        } else QuickReplies.defaults(language)
 
         return AppSettings(
+            appLanguage = language,
             lastDeviceAddress = prefs.getString("last_dev_addr", d.lastDeviceAddress) ?: d.lastDeviceAddress,
             lastDeviceName = prefs.getString("last_dev_name", d.lastDeviceName) ?: d.lastDeviceName,
             autoReconnect = prefs.getBoolean("auto_reconnect", d.autoReconnect),
@@ -295,7 +307,7 @@ class SettingsStore(context: Context) {
             teleLinesPerPage = prefs.getInt("tele_lines_page", d.teleLinesPerPage),
             teleWpm = prefs.getInt("tele_wpm", d.teleWpm),
             teleVolumeKeyTurn = prefs.getBoolean("tele_vol_turn", d.teleVolumeKeyTurn),
-            aiLanguage = prefs.getString("ai_lang", d.aiLanguage) ?: d.aiLanguage,
+            aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
             uploadRecordings = prefs.getBoolean("rec_upload", d.uploadRecordings),
@@ -303,7 +315,7 @@ class SettingsStore(context: Context) {
             transcriptionModelId = prefs.getString("tx_model", d.transcriptionModelId) ?: d.transcriptionModelId,
             transcriptionCloud = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("tx_cloud", null) } ?: d.transcriptionCloud,
             cloudForLongerThanMin = prefs.getInt("tx_cloud_after_min", d.cloudForLongerThanMin),
-            transcriptionLanguage = prefs.getString("tx_lang", d.transcriptionLanguage) ?: d.transcriptionLanguage,
+            transcriptionLanguage = prefs.getString("tx_lang", language.sttCode)?.takeIf { it in AppSettings.TRANSCRIPTION_CODES } ?: language.sttCode,
             autoTranscribe = prefs.getBoolean("tx_auto", d.autoTranscribe),
             commandMatcher = CommandMatcher.entries.firstOrNull { it.name == prefs.getString("cmd_matcher_v2", null) } ?: d.commandMatcher,
             disabledVoiceCommands = prefs.getStringSet("cmd_disabled", null).orEmpty()
@@ -336,6 +348,7 @@ class SettingsStore(context: Context) {
 
     private fun saveSettings(s: AppSettings) {
         prefs.edit().apply {
+            putString("app_language_v1", s.appLanguage.name)
             putString("last_dev_addr", s.lastDeviceAddress)
             putString("last_dev_name", s.lastDeviceName)
             putBoolean("auto_reconnect", s.autoReconnect)
@@ -411,7 +424,7 @@ class SettingsStore(context: Context) {
         }
     }
 
-    private fun loadScripts(): List<TeleprompterScript> {
+    private fun loadScripts(language: AppLanguage): List<TeleprompterScript> {
         val raw = prefs.getString("tele_scripts_json", null)
         if (raw != null) {
             runCatching {
@@ -422,17 +435,6 @@ class SettingsStore(context: Context) {
                 }
             }
         }
-        return listOf(
-            TeleprompterScript(
-                id = "demo_en",
-                title = "Welcome Pitch (English)",
-                content = "Welcome to OpenMemo.\nYour smart glasses are now completely free.\nUse volume keys or auto-scroll to pace your delivery smoothly.\nSpeak naturally and maintain eye contact with your audience."
-            ),
-            TeleprompterScript(
-                id = "demo_he",
-                title = "טסט טלפרומפטר בעברית",
-                content = "שלום וברוכים הבאים ל-OpenMemo!\nהמשקפיים מציגים עברית בצורה טבעית לחלוטין.\nאפשר לעבור עמוד עם כפתורי הווליום או לגלול אוטומטית.\nכל השליטה בידיים שלך בלי שרתים חיצוניים."
-            )
-        )
+        return listOf(demoTeleprompterScript(language))
     }
 }

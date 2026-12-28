@@ -1,0 +1,70 @@
+package com.openmemo.glasses
+
+import com.openmemo.glasses.data.AppLanguage
+import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.QuickReplies
+import com.openmemo.glasses.data.demoTeleprompterScript
+import com.openmemo.glasses.protocol.HebrewGlyphEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+/** The app's language (English, Hebrew or Spanish) and the defaults that follow it. */
+class LanguageSelectionTests {
+
+    @Test fun everyLanguageCarriesTheCodesItsConsumersNeed() {
+        for (language in AppLanguage.entries) {
+            assertTrue(language.name, language.languageCode in setOf("en", "he", "es"))
+            // Recognizers and the AI service's `lang` take a BCP-47 tag; whisper and cloud STT take the ISO code.
+            assertTrue(language.speechTag, language.speechTag.matches(Regex("^[a-z]{2}-[A-Z]{2}$")))
+            assertEquals(language.languageCode, language.speechTag.substringBefore('-'))
+            assertEquals(language.languageCode, language.sttCode)
+            assertFalse(language.name, language.speechTag == AppSettings.DETECT_LANGUAGE)
+        }
+        assertEquals(listOf("en-US", "he-IL", "es-MX"), AppSettings.speechTags)
+        assertTrue(AppSettings.SPEECH_TAGS.containsAll(AppSettings.speechTags))
+        assertTrue(AppSettings.TRANSCRIPTION_CODES.containsAll(AppLanguage.entries.map { it.sttCode }))
+    }
+
+    @Test fun thePhonesLanguagePicksTheStartingPoint() {
+        assertEquals(AppLanguage.HEBREW, AppLanguage.fromDevice(Locale("iw")))
+        assertEquals(AppLanguage.HEBREW, AppLanguage.fromDevice(Locale("he")))
+        assertEquals(AppLanguage.SPANISH, AppLanguage.fromDevice(Locale("es", "MX")))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromDevice(Locale("fr")))
+    }
+
+    /** An install made before the app had a language keeps the language its speech setting was already using. */
+    @Test fun anExistingInstallIsReadOutOfTheSettingsItAlreadyHad() {
+        assertEquals(AppLanguage.HEBREW, AppLanguage.fromStored("he-IL", "he"))
+        assertEquals(AppLanguage.SPANISH, AppLanguage.fromStored(null, "es"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromStored("en-US", null))
+        // "auto" says nothing about the language, and a fresh install has nothing stored at all.
+        assertNull(AppLanguage.fromStored("auto", AppSettings.DETECT_LANGUAGE))
+        assertNull(AppLanguage.fromStored(null, null))
+    }
+
+    @Test fun quickRepliesStartInEnglishPlusTheChosenLanguage() {
+        val hebrew = QuickReplies.defaults(AppLanguage.HEBREW)
+        assertEquals(12, hebrew.size)
+        assertEquals("On my way!", hebrew.first())
+        assertTrue(hebrew.contains("אני בדרך!"))
+        assertFalse(hebrew.any { it.contains("junta") })
+        val spanish = QuickReplies.defaults(AppLanguage.SPANISH)
+        assertEquals(12, spanish.size)
+        assertTrue(spanish.contains("¡Voy para allá!"))
+        assertFalse(spanish.any { it.contains("אני") })
+        assertEquals(6, QuickReplies.defaults(AppLanguage.ENGLISH).size)
+    }
+
+    @Test fun theScriptsLibraryStartsWithAnExampleInTheChosenLanguage() {
+        assertEquals("demo_en", demoTeleprompterScript(AppLanguage.ENGLISH).id)
+        assertEquals("demo_he", demoTeleprompterScript(AppLanguage.HEBREW).id)
+        assertEquals("demo_es", demoTeleprompterScript(AppLanguage.SPANISH).id)
+        assertTrue(HebrewGlyphEngine.containsHebrew(demoTeleprompterScript(AppLanguage.HEBREW).content))
+        assertTrue(demoTeleprompterScript(AppLanguage.SPANISH).content.contains("Bienvenidos"))
+        assertTrue(demoTeleprompterScript(AppLanguage.SPANISH).content.any { it.code in 0x00C0..0x00FF })
+    }
+}

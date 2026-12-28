@@ -45,6 +45,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.data.AppLanguage
+import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.SpeechProvider
 import com.openmemo.glasses.bluetooth.ConnectionState
 import androidx.compose.runtime.LaunchedEffect
@@ -394,9 +396,10 @@ private fun AiServiceSettings(app: OpenMemoApp) {
 
     SectionLabel("Replies")
     GroupCard {
-        ChoiceRow("Speech language", listOf("he-IL", "en-US"), s.aiLanguage, label = { if (it == "he-IL") "Hebrew" else "English" }) { v ->
-            app.settingsStore.update { it.copy(aiLanguage = v) }
-        }
+        ChoiceRow(
+            "Speech language", AppSettings.speechTags, s.aiLanguage,
+            label = { tag -> AppLanguage.entries.firstOrNull { it.speechTag == tag }?.label ?: tag }
+        ) { v -> app.settingsStore.update { it.copy(aiLanguage = v) } }
         RowDivider()
         SwitchRow("Play voice replies in glasses", s.aiPlayVoice) { v -> app.settingsStore.update { it.copy(aiPlayVoice = v) } }
         RowDivider()
@@ -610,10 +613,10 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
             app.settingsStore.update { it.copy(transcriptionEngine = v) }
         }
         RowDivider()
-        ChoiceRow("Language", listOf("he", "en", "auto"), s.transcriptionLanguage,
-            label = { when (it) { "he" -> "Hebrew"; "en" -> "English"; else -> "Detect" } }) { v ->
-            app.settingsStore.update { it.copy(transcriptionLanguage = v) }
-        }
+        ChoiceRow(
+            "Language", AppLanguage.entries.map { it.sttCode } + AppSettings.DETECT_LANGUAGE, s.transcriptionLanguage,
+            label = { code -> AppLanguage.entries.firstOrNull { it.sttCode == code }?.label ?: "Detect" }
+        ) { v -> app.settingsStore.update { it.copy(transcriptionLanguage = v) } }
         if (s.transcriptionEngine == TranscriptionEngine.PHONE) {
             RowDivider()
             val current = models.firstOrNull { it.id == s.transcriptionModelId }
