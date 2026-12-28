@@ -23,6 +23,12 @@ internal fun DataPackage.reportedShortcutSlots(metadata: List<JSONObject> = meta
     return List(3) { i -> (array.opt(i) as? Int)?.takeIf { it in 0..255 } ?: return null }
 }
 
+/** The glasses' menu language: `lang` in the 0x01/0x06 reply, a position in [FirmwareLanguages.LIST]. */
+internal fun DataPackage.reportedFirmwareLanguage(metadata: List<JSONObject> = metadataObjects()): Int? {
+    if (serviceId != MemoProtocol.SVC_SYSTEM || commandId != 0x06) return null
+    return metadata.firstOrNull { it.opt("lang") is Int }?.getInt("lang")?.takeIf { it in 0..255 }
+}
+
 /** Keep the previous value on absent or invalid fields. The stock 01/06 reply uses the short keys. */
 internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = true): AppSettings {
     fun field(wire: String, legacy: String, range: IntRange): Int? {
