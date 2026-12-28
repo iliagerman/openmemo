@@ -397,8 +397,8 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     SectionLabel("Replies")
     GroupCard {
         ChoiceRow(
-            "Speech language", AppSettings.speechTags, s.aiLanguage,
-            label = { tag -> AppLanguage.entries.firstOrNull { it.speechTag == tag }?.label ?: tag }
+            "Speech language", AppSettings.speechTags + AppSettings.MIXED_SPEECH, s.aiLanguage,
+            label = { tag -> AppLanguage.entries.firstOrNull { it.speechTag == tag }?.label ?: "Mixed" }
         ) { v -> app.settingsStore.update { it.copy(aiLanguage = v) } }
         RowDivider()
         SwitchRow("Play voice replies in glasses", s.aiPlayVoice) { v -> app.settingsStore.update { it.copy(aiPlayVoice = v) } }

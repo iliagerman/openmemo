@@ -22,7 +22,7 @@ class LanguageSelectionTests {
             assertTrue(language.speechTag, language.speechTag.matches(Regex("^[a-z]{2}-[A-Z]{2}$")))
             assertEquals(language.languageCode, language.speechTag.substringBefore('-'))
             assertEquals(language.languageCode, language.sttCode)
-            assertFalse(language.name, language.speechTag == AppSettings.DETECT_LANGUAGE)
+            assertFalse(language.name, language.speechTag in setOf(AppSettings.MIXED_SPEECH, AppSettings.DETECT_LANGUAGE))
         }
         assertEquals(listOf("en-US", "he-IL", "es-MX"), AppSettings.speechTags)
         assertTrue(AppSettings.SPEECH_TAGS.containsAll(AppSettings.speechTags))
@@ -42,8 +42,19 @@ class LanguageSelectionTests {
         assertEquals(AppLanguage.SPANISH, AppLanguage.fromStored(null, "es"))
         assertEquals(AppLanguage.ENGLISH, AppLanguage.fromStored("en-US", null))
         // "auto" says nothing about the language, and a fresh install has nothing stored at all.
-        assertNull(AppLanguage.fromStored("auto", AppSettings.DETECT_LANGUAGE))
+        assertNull(AppLanguage.fromStored(AppSettings.MIXED_SPEECH, AppSettings.DETECT_LANGUAGE))
         assertNull(AppLanguage.fromStored(null, null))
+    }
+
+    /** While listening is Mixed, answers are in the app's language; otherwise in the speech language. */
+    @Test fun mixedListeningAnswersInTheAppsLanguage() {
+        val mixed = AppSettings().copy(aiLanguage = AppSettings.MIXED_SPEECH)
+        val hebrew = mixed.copy(appLanguage = AppLanguage.HEBREW)
+        assertEquals("he-IL", hebrew.aiAnswerLanguage)
+        // The recognizer is offered the app's language first, then the others.
+        assertEquals(listOf("he-IL", "en-US", "es-MX"), hebrew.mixedSpeechTags)
+        assertEquals(listOf("en-US", "he-IL", "es-MX"), mixed.copy(appLanguage = AppLanguage.ENGLISH).mixedSpeechTags)
+        assertEquals("es-MX", hebrew.copy(aiLanguage = "es-MX").aiAnswerLanguage)
     }
 
     @Test fun quickRepliesStartInEnglishPlusTheChosenLanguage() {

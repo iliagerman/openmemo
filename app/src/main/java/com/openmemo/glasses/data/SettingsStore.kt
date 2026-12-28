@@ -146,7 +146,7 @@ data class AppSettings(
     val teleVolumeKeyTurn: Boolean = true,
 
     // Voice AI (Custom User Server)
-    /** Speech language: an [AppLanguage.speechTag]. */
+    /** Speech language: an [AppLanguage.speechTag] or [MIXED_SPEECH]. */
     val aiLanguage: String = appLanguage.speechTag,
     val speechProvider: SpeechProvider = SpeechProvider.PHONE,
     /** Base address of an OpenAI-compatible server, e.g. https://host:8448 (tools/whisper-server). */
@@ -196,17 +196,32 @@ data class AppSettings(
     val screenOnTimeSec: Int = 10
 ) {
     companion object {
+        /** Speech in more than one language: recognise whichever the user speaks. */
+        const val MIXED_SPEECH = "auto"
         /** Transcription: let the model find the language of each recording. */
         const val DETECT_LANGUAGE = "auto"
         /** Every speech language OpenMemo can ask for, in [AppLanguage]'s order. */
         val speechTags: List<String> = AppLanguage.entries.map { it.speechTag }
 
         /** Languages a stored `ai_lang` may hold; anything else falls back to the app language. */
-        val SPEECH_TAGS: Set<String> = speechTags.toSet()
+        val SPEECH_TAGS: Set<String> = speechTags.toSet() + MIXED_SPEECH
 
         /** Likewise for the stored `tx_lang`. */
         val TRANSCRIPTION_CODES: Set<String> = AppLanguage.entries.map { it.sttCode }.toSet() + DETECT_LANGUAGE
     }
+
+    /**
+     * The tag to ask the AI service (and to show on the lens) for the answer to be in. Mixed listening
+     * hears any of the languages but answers in one: the app's own.
+     */
+    val aiAnswerLanguage: String get() = if (aiLanguage == MIXED_SPEECH) appLanguage.speechTag else aiLanguage
+
+    /**
+     * For [MIXED_SPEECH]: the languages to let the recognizer choose between, the app's own first. Android 14+
+     * passes these to the recognizer; elsewhere they are a hint and only the first one is used.
+     */
+    val mixedSpeechTags: List<String>
+        get() = listOf(appLanguage.speechTag) + speechTags.filter { it != appLanguage.speechTag }
 }
 
 class SettingsStore(context: Context) {
