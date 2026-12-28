@@ -22,6 +22,20 @@ class NativeSettingsTests {
         assertEquals(listOf(1, 4, 3), pkg.reportedShortcutSlots())
     }
 
+    /** The glasses report their own menu language as a position in [FirmwareLanguages.LIST]. */
+    @Test fun statusReplyReportsTheGlassesOwnLanguageIndex() {
+        val stock = javaClass.getResource("/native-settings/stock-status.json")!!.readText()
+        assertEquals(0, status(stock).reportedFirmwareLanguage())
+        assertEquals(3, status("""{"lang":3}""").reportedFirmwareLanguage())
+        for (value in listOf("{}", "not json", """{"lang":"en"}""", """{"lang":null}""", """{"lang":1.5}""",
+            """{"lang":256}""", """{"lang":-1}""", """{"language":3}""")) {
+            assertNull(value, status(value).reportedFirmwareLanguage())
+        }
+        val pkg = status("""{"lang":3}""")
+        assertNull(pkg.copy(commandId = 0x28).reportedFirmwareLanguage())
+        assertNull(pkg.copy(serviceId = 2).reportedFirmwareLanguage())
+    }
+
     @Test fun statusReaderKeepsUnlistedIdsButNeverGuessesMissingOrMalformedSlots() {
         assertEquals(listOf(99, 4, 99), status("""{"hd_feature":"[99,4,99]"}""").reportedShortcutSlots())
         for (value in listOf("{}", "not json", """{"hd_feature":[1,4,3]}""", """{"hd_feature":"oops"}""",
@@ -74,5 +88,22 @@ class NativeSettingsTests {
 
     @Test fun reconnectQueriesSettingsNotUsageReporting() {
         assertEquals(DataPackage(0x01, 0x06, emptyList()), MemoProtocol.queryDeviceStatus())
+    }
+
+    /** Frames the official app sent when the language was changed, from an HCI capture on firmware 1.0.4.127. */
+    @Test fun menuLanguageMatchesTheOfficialAppsFrames() {
+        val captured = mapOf(
+            0x1D to (7 to "fa00000e1d01080800000107013e"), // Español
+            0x1E to (2 to "fa00000e1e01080800000102013a"), // English
+            0x20 to (5 to "fa00000e2001080800000105013f")  // Deutsch
+        )
+        for ((eventId, pair) in captured) {
+            val (index, hex) = pair
+            val frame = TlvCodec.encodePackage(MemoProtocol.setMenuLanguage(index), eventId).single()
+            assertEquals(hex, frame.joinToString("") { "%02x".format(it) })
+        }
+        assertEquals("Español (Spanish)", FirmwareLanguages.LIST[7].label)
+        assertEquals("English", FirmwareLanguages.LIST[2].label)
+        assertEquals("Deutsch (German)", FirmwareLanguages.LIST[5].label)
     }
 }

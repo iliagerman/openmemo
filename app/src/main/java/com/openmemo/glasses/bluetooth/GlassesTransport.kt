@@ -18,6 +18,7 @@ import com.openmemo.glasses.protocol.PacketStreamAssembler
 import com.openmemo.glasses.protocol.TlvCodec
 import com.openmemo.glasses.protocol.TlvField
 import com.openmemo.glasses.protocol.metadataObjects
+import com.openmemo.glasses.protocol.reportedFirmwareLanguage
 import com.openmemo.glasses.protocol.reportedShortcutSlots
 import com.openmemo.glasses.protocol.withDisplayStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -68,6 +69,8 @@ data class GlassesStatus(
     val isWearing: Boolean? = null,
     val firmwareVersion: String = "",
     val shortcutSlots: List<Int>? = null, // last 01/06 read from this connection, not phone preferences
+    /** The glasses' own menu language (`lang` in the 0x01/0x06 reply), a firmware index. Null until read. */
+    val firmwareLanguage: Int? = null,
     val glyphUploadStatus: String = "Not uploaded yet",
     val lastError: String = ""
 )
@@ -466,7 +469,19 @@ class GlassesTransport(
         uploadCodepoints(missing, cfg.glyphFontSizePx)
     }
 
-    /** Uploads [HebrewGlyphEngine.coreCodepoints] for the app's language. */
+    /**
+     * Sets the glasses' menu language (0x01/0x08) and, once the glasses answer OK, records it as the language
+     * they report. False when not connected, no answer came, or the glasses refused it.
+     */
+    suspend fun setMenuLanguage(index: Int): Boolean {
+        val ack = sendAckTracked(MemoProtocol.setMenuLanguage(index)) ?: return false
+        val ok = ack.bodyFields.firstOrNull()?.asUint8() == 0
+        if (ok) _status.update { it.copy(firmwareLanguage = index) }
+        log("SYS", "Menu language $index: ${if (ok) "ACK" else "refused"}")
+        return ok
+    }
+
+    /** Uploads [HebrewGlyphEngine.coreCodepoints] for the language set in Settings → System Language. */
     suspend fun uploadLanguageGlyphPack() {
         val cfg = settingsStore.settings.value
         val pack = HebrewGlyphEngine.coreCodepoints(cfg.appLanguage)
@@ -566,7 +581,8 @@ class GlassesTransport(
         val deviceStatus = pkg.serviceId == MemoProtocol.SVC_SYSTEM && pkg.commandId == 0x06
         if (deviceStatus) {
             val slots = pkg.reportedShortcutSlots(metadata)
-            _status.update { it.copy(shortcutSlots = slots) }
+            val firmwareLanguage = pkg.reportedFirmwareLanguage(metadata)
+            _status.update { it.copy(shortcutSlots = slots, firmwareLanguage = firmwareLanguage ?: it.firmwareLanguage) }
         }
         for (obj in metadata) {
             val battery = obj.optInt("bat", obj.optInt("battery", obj.optInt("glass_battery", -1)))

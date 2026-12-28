@@ -4,6 +4,7 @@ import com.openmemo.glasses.data.AppLanguage
 import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.QuickReplies
 import com.openmemo.glasses.data.demoTeleprompterScript
+import com.openmemo.glasses.protocol.FirmwareLanguages
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,5 +88,15 @@ class LanguageSelectionTests {
         assertTrue(spanish.containsAll("ÁÉÍÓÚÑÜáéíóúñü¿¡".toList().map { it.code }))
         assertTrue(spanish.none { it < 0x80 })
         assertEquals(HebrewGlyphEngine.SPANISH_CORE_CODEPOINTS, spanish)
+    }
+
+    /** The glasses' menu languages, as the official MemoMind app lists them. */
+    @Test fun theFirmwareMenuLanguagesAreTheOnesMemoMindShows() {
+        assertEquals(11, FirmwareLanguages.LIST.size)
+        assertEquals("简体中文 (Simplified Chinese)", FirmwareLanguages.LIST.first().label)
+        assertEquals("Português (Portuguese)", FirmwareLanguages.LIST.last().label)
+        assertEquals(FirmwareLanguages.LIST.size, FirmwareLanguages.LIST.map { it.label }.distinct().size)
+        // The firmware has no Hebrew menu: everything Hebrew does happens on the phone.
+        assertTrue(FirmwareLanguages.LIST.none { language -> language.nativeLabel.any { it in 'א'..'ת' } })
     }
 }
