@@ -3,10 +3,16 @@ package com.openmemo.glasses.data
 import java.util.Locale
 
 /**
- * The language the app works in: the phone's language on a first run, or the one an older install's speech
- * setting was already using. It sets the defaults for speech ([AppSettings.aiLanguage]) and recordings
- * ([AppSettings.transcriptionLanguage]), and the quick replies and example teleprompter script a new install
- * starts with.
+ * The app's language (Settings → System Language → 📱 App). It drives:
+ *
+ *  - which glyphs are preloaded for the lens (Hebrew letters, Spanish accents —
+ *    [com.openmemo.glasses.protocol.HebrewGlyphEngine.coreCodepoints]),
+ *  - the language-specific settings on the same screen (Hebrew's RTL shaping),
+ *  - the answer language while listening is Mixed ([AppSettings.aiAnswerLanguage]),
+ *  - the example teleprompter script and the quick replies, until the user edits them.
+ *
+ * Listening ([AppSettings.aiLanguage]), recordings ([AppSettings.transcriptionLanguage]) and the glasses' menu
+ * ([com.openmemo.glasses.protocol.FirmwareLanguages]) are set by pickers of their own.
  */
 enum class AppLanguage(
     /** English name, for lists and notes written in English. */
@@ -51,6 +57,16 @@ enum class AppLanguage(
             tag?.substringBefore('-')?.substringBefore('_')?.lowercase()?.takeIf { it.length == 2 }
     }
 }
+
+/** Applying an app language. Quick replies follow it while they are still some language's defaults; once edited they are the user's. */
+fun AppSettings.withAppLanguage(language: AppLanguage): AppSettings = copy(
+    appLanguage = language,
+    quickReplies = if (AppLanguage.entries.any { quickReplies == QuickReplies.defaults(it) }) QuickReplies.defaults(language) else quickReplies
+)
+
+/** The scripts library after a language change: the untouched example script is swapped; anything else is kept. */
+fun scriptsForLanguage(scripts: List<TeleprompterScript>, language: AppLanguage): List<TeleprompterScript> =
+    if (AppLanguage.entries.any { scripts == listOf(demoTeleprompterScript(it)) }) listOf(demoTeleprompterScript(language)) else scripts
 
 /** The quick replies a new install offers: English plus the chosen language. */
 object QuickReplies {

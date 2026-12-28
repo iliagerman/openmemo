@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.Visibility
@@ -75,6 +76,7 @@ enum class SettingsPage(val title: String) {
     STORAGE("Storage"),
     RING_REMOTE("Ring remote"),
     GLASSES("Glasses"),
+    LANGUAGE("System Language"),
     AI_SERVICE("AI service"),
     RECORDINGS("Recordings"),
     WHISPER_MODELS("Transcription models"),
@@ -102,6 +104,7 @@ fun SettingsPageScreen(app: OpenMemoApp, page: SettingsPage, onOpen: (SettingsPa
                 SettingsPage.STORAGE -> StorageSettings(app)
                 SettingsPage.RING_REMOTE -> RingRemoteSettings()
                 SettingsPage.GLASSES -> GlassesSettings(app)
+                SettingsPage.LANGUAGE -> LanguageSettings(app)
                 SettingsPage.AI_SERVICE -> AiServiceSettings(app)
                 SettingsPage.RECORDINGS -> RecordingSettings(app, onOpen)
                 SettingsPage.WHISPER_MODELS -> WhisperModelsScreen(app)
@@ -119,6 +122,8 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     GroupCard {
         NavRow("Glasses", "Shortcuts panel, temple button, display", Icons.Default.Visibility) { onOpen(SettingsPage.GLASSES) }
         RowDivider()
+        NavRow("System Language", "Glasses, app, listening and recordings", Icons.Default.Language) { onOpen(SettingsPage.LANGUAGE) }
+        RowDivider()
         NavRow("About me", "Who you are, work, family, people, places", Icons.Default.Person) { onOpen(SettingsPage.ABOUT_ME) }
         RowDivider()
         NavRow("Storage", "Google Drive backup", Icons.Default.Cloud) { onOpen(SettingsPage.STORAGE) }
@@ -133,7 +138,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("App layout", "Tabs, order, start page", Icons.Default.ViewQuilt) { onOpen(SettingsPage.APP_LAYOUT) }
         RowDivider()
-        NavRow("Advanced", "Lens letters, packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
+        NavRow("Advanced", "Packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
     }
 }
 
@@ -792,14 +797,7 @@ private fun TabLayoutRow(app: OpenMemoApp, tab: AppTab, tabs: List<AppTab>) {
 
 @Composable
 private fun AdvancedSettings(app: OpenMemoApp) {
-    val s by app.settingsStore.settings.collectAsState()
     val logs by app.transport.packetLogs.collectAsState()
-    SectionLabel("Lens")
-    GroupCard {
-        SwitchRow("Send the language's letters on connect", s.autoUploadLanguageGlyphs) { v -> app.settingsStore.update { it.copy(autoUploadLanguageGlyphs = v) } }
-        RowDivider()
-        SwitchRow("Visual RTL shaping", s.visualRtlOrder) { v -> app.settingsStore.update { it.copy(visualRtlOrder = v) } }
-    }
     SectionLabel("Glasses")
     GroupCard {
         SettingRow("Native recorder on glasses", "Recordings stay in the official MemoMind app; OpenMemo can't download them") {

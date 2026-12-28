@@ -79,7 +79,7 @@ Response (sent immediately, before processing):
 ```
 `ackText` is optional. If present the phone speaks or shows it right away, otherwise the phone uses its own local "working" cue (§7).
 
-`lang` (and the `locale` in `connect`, §4) is the language to answer in: `en-US`, `he-IL` or `es-MX`. It is the speech language, or the app's language while the phone listens in mixed mode, so it always names one concrete language even when speech may arrive in any of the three.
+`lang` (and the `locale` in `connect`, §4) is the language to answer in (Settings → System Language → 🗣 Answers): `en-US`, `he-IL` or `es-MX`. It is the speech language, or the app's language while the phone listens in mixed mode, so it always names one concrete language even when speech may arrive in any of the three.
 
 ### 5.2 Speech-to-text happens before `message.send`
 - The phone turns speech into text itself, with Android's recognizer or with the transcription provider the user picked in the app, and sends `text`.

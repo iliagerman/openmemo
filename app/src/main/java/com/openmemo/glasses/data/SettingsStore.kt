@@ -89,7 +89,7 @@ data class TeleprompterScript(
 )
 
 data class AppSettings(
-    // Language: the phone's on a first run; see AppLanguage.
+    // Language (Settings → System Language). Each has its own picker there; see AppLanguage.
     val appLanguage: AppLanguage = AppLanguage.fromDevice(),
 
     // Device & Connection
@@ -246,6 +246,14 @@ class SettingsStore(context: Context) {
         if (next == _settings.value) return
         _settings.value = next
         saveSettings(next)
+    }
+
+    /** Settings → System Language → App: the language, its quick replies and the example script while they are untouched. */
+    @Synchronized
+    fun setAppLanguage(language: AppLanguage) {
+        update { it.withAppLanguage(language) }
+        val scripts = scriptsForLanguage(_scripts.value, language)
+        if (scripts != _scripts.value) saveScripts(scripts)
     }
 
     fun saveScripts(list: List<TeleprompterScript>) {

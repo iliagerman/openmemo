@@ -3,7 +3,10 @@ package com.openmemo.glasses
 import com.openmemo.glasses.data.AppLanguage
 import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.QuickReplies
+import com.openmemo.glasses.data.TeleprompterScript
 import com.openmemo.glasses.data.demoTeleprompterScript
+import com.openmemo.glasses.data.scriptsForLanguage
+import com.openmemo.glasses.data.withAppLanguage
 import com.openmemo.glasses.protocol.FirmwareLanguages
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
 import org.junit.Assert.assertEquals
@@ -13,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
-/** The app's language (English, Hebrew or Spanish) and the defaults that follow it. */
+/** Settings → System Language: the app's language (English, Hebrew or Spanish) and what follows it. */
 class LanguageSelectionTests {
 
     @Test fun everyLanguageCarriesTheCodesItsConsumersNeed() {
@@ -45,6 +48,16 @@ class LanguageSelectionTests {
         // "auto" says nothing about the language, and a fresh install has nothing stored at all.
         assertNull(AppLanguage.fromStored(AppSettings.MIXED_SPEECH, AppSettings.DETECT_LANGUAGE))
         assertNull(AppLanguage.fromStored(null, null))
+    }
+
+    /** Each language has its own picker: choosing the app's leaves listening and recordings where they were. */
+    @Test fun theAppLanguageLeavesListeningAndRecordingsAlone() {
+        val start = AppSettings().copy(aiLanguage = "he-IL", transcriptionLanguage = "en")
+        val spanish = start.withAppLanguage(AppLanguage.SPANISH)
+        assertEquals(AppLanguage.SPANISH, spanish.appLanguage)
+        assertEquals("he-IL", spanish.aiLanguage)
+        assertEquals("en", spanish.transcriptionLanguage)
+        assertEquals("he-IL", spanish.aiAnswerLanguage)
     }
 
     /** While listening is Mixed, answers are in the app's language; otherwise in the speech language. */
@@ -98,5 +111,27 @@ class LanguageSelectionTests {
         assertEquals(FirmwareLanguages.LIST.size, FirmwareLanguages.LIST.map { it.label }.distinct().size)
         // The firmware has no Hebrew menu: everything Hebrew does happens on the phone.
         assertTrue(FirmwareLanguages.LIST.none { language -> language.nativeLabel.any { it in 'א'..'ת' } })
+    }
+
+    /** Untouched quick replies follow the picker; edited ones are the user's. */
+    @Test fun quickRepliesFollowThePickerUntilEdited() {
+        val english = AppSettings().copy(quickReplies = QuickReplies.defaults(AppLanguage.ENGLISH))
+        assertEquals(QuickReplies.defaults(AppLanguage.SPANISH), english.withAppLanguage(AppLanguage.SPANISH).quickReplies)
+        // Hebrew defaults (the old English + Hebrew list an older install may have stored) follow too.
+        val hebrew = english.withAppLanguage(AppLanguage.HEBREW)
+        assertEquals(QuickReplies.defaults(AppLanguage.HEBREW), hebrew.quickReplies)
+        assertEquals(QuickReplies.defaults(AppLanguage.SPANISH), hebrew.withAppLanguage(AppLanguage.SPANISH).quickReplies)
+        val edited = english.copy(quickReplies = listOf("Running late"))
+        assertEquals(listOf("Running late"), edited.withAppLanguage(AppLanguage.SPANISH).quickReplies)
+    }
+
+    /** The untouched example script follows the picker; a library with anything of the user's in it is kept. */
+    @Test fun theExampleScriptFollowsThePickerUntilTheLibraryIsEdited() {
+        val english = listOf(demoTeleprompterScript(AppLanguage.ENGLISH))
+        assertEquals(listOf(demoTeleprompterScript(AppLanguage.HEBREW)), scriptsForLanguage(english, AppLanguage.HEBREW))
+        val mine = english + TeleprompterScript("mine", "Talk", "Hello")
+        assertEquals(mine, scriptsForLanguage(mine, AppLanguage.SPANISH))
+        val renamed = listOf(demoTeleprompterScript(AppLanguage.ENGLISH).copy(title = "My pitch"))
+        assertEquals(renamed, scriptsForLanguage(renamed, AppLanguage.SPANISH))
     }
 }
