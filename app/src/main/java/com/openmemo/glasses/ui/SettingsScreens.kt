@@ -385,7 +385,14 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     }
     if (s.aiBrain != AiBrain.SERVICE) InAppAgentSettings(app, s.aiBrain)
 
-    SectionLabel(if (s.aiBrain == AiBrain.SERVICE) "My AI service" else "My AI service (optional)")
+    if (s.aiBrain == AiBrain.SERVICE) SectionLabel("My AI service")
+    else {
+        SectionLabel("Extended features")
+        Text(
+            "Text to speech, uploads and proactive messages, through your own AI service (WebSocket). Optional.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+        )
+    }
     GroupCard {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(

@@ -175,7 +175,8 @@ class UiSmokeTest {
         shows("API key (if the server needs one)")
         shows("Thinking")
         // The WebSocket service stays available for uploads.
-        shows("MY AI SERVICE (OPTIONAL)")
+        shows("EXTENDED FEATURES")
+        shows("Text to speech, uploads and proactive messages")
         snapshot("settings-agent-openai")
     }
 
