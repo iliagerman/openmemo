@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
@@ -399,7 +398,7 @@ private fun AiServiceSettings(app: OpenMemoApp) {
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(if (hasKey) "API key (saved, type to replace)" else "API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.fillMaxWidth()
         )
         val urlValid = url.isEmpty() || url.startsWith("wss://") || url.startsWith("ws://")
@@ -480,7 +479,7 @@ private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(if (hasKey) "API key (saved, type to replace)" else if (isOpenAi) "API key (if the server needs one)" else "API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.fillMaxWidth()
         )
         if (isOpenAi) {
@@ -640,7 +639,7 @@ private fun SpeechProviderSettings(app: OpenMemoApp) {
             OutlinedTextField(
                 value = key, onValueChange = { key = it }, singleLine = true,
                 label = { Text(if (hasKey) "API key (saved, type to replace)" else if (s.speechProvider == SpeechProvider.CUSTOM) "API key (optional)" else "API key") },
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = SavedSecretMask(hasKey),
                 modifier = Modifier.fillMaxWidth()
             )
             val urlValid = s.speechProvider != SpeechProvider.CUSTOM || url.startsWith("https://") || url.startsWith("http://")
@@ -776,7 +775,7 @@ private fun CloudKeyField(app: OpenMemoApp, provider: SpeechProvider) {
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(if (hasKey) "${provider.label} API key (saved, type to replace)" else "${provider.label} API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))

@@ -188,4 +188,18 @@ class UiSmokeTest {
         shows("Not set up")
         shows("Add your Claude API key")
     }
+
+    @Test
+    fun aSavedKeyShowsAsDots() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.OPENAI) }
+        app.secretStore.setLlmApiKey(AiBrain.OPENAI, "sk-test")
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        shows("API key (saved, type to replace)")
+        shows(SAVED_SECRET_DOTS)
+        check(compose.onAllNodesWithText("sk-test", substring = true).fetchSemanticsNodes().isEmpty()) { "the key itself is on screen" }
+        snapshot("settings-agent-saved-key")
+    }
 }
