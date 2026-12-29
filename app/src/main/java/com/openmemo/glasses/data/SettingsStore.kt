@@ -52,6 +52,14 @@ enum class CommandMatcher(val label: String) {
     GEMMA("EmbeddingGemma on the phone")
 }
 
+/** Who answers a question asked from the glasses (Settings → Agent Settings). */
+enum class AiBrain(val label: String, val shortName: String) {
+    SERVICE("AI service (WebSocket)", "AI service"),
+    OPENAI("OpenAI-compatible", "AI server"),
+    CLAUDE("Claude", "Claude"),
+    GEMINI("Gemini", "Gemini")
+}
+
 object AppSettingsDefaults {
     const val DEVICE_NAME = "MemoMind One"
 }
@@ -162,6 +170,16 @@ data class AppSettings(
     // App layout
     val tabs: List<AppTab> = listOf(AppTab.HOME, AppTab.DAY, AppTab.AI, AppTab.RECORD, AppTab.PROMPTER, AppTab.APPS),
     val startTab: AppTab = AppTab.HOME,
+
+    // Who answers (Settings → Agent Settings). The in-app agents' keys live in SecretStore, not here.
+    val aiBrain: AiBrain = AiBrain.SERVICE,
+    val claudeModel: String = "claude-haiku-5-5",
+    val geminiModel: String = "gemini-3.8-flash",
+    /** Base address of an OpenAI-compatible server, e.g. https://host/v1. */
+    val openAiUrl: String = "",
+    val openAiModel: String = "",
+    /** Sent as `reasoning_effort`; blank = the server's default, "none" = no thinking. */
+    val openAiReasoningEffort: String = "",
 
     // Own AI service (docs/AI_SERVICE_PROTOCOL.md). The API key lives in SecretStore, not here.
     val aiServiceUrl: String = "",
@@ -353,6 +371,13 @@ class SettingsStore(context: Context) {
                 if (AppTab.DAY !in saved && !prefs.getBoolean("tab_day_offered", false)) listOf(AppTab.HOME, AppTab.DAY) + (saved - AppTab.HOME) else saved
             } ?: d.tabs,
             startTab = AppTab.entries.firstOrNull { it.name == prefs.getString("start_tab_v1", null) } ?: d.startTab,
+            // The first three keys are the ones Alebuen's builds use, so a phone moving over keeps its choice.
+            aiBrain = AiBrain.entries.firstOrNull { it.name == prefs.getString("ai_brain_v1", null) } ?: d.aiBrain,
+            claudeModel = prefs.getString("ai_claude_model_v1", d.claudeModel) ?: d.claudeModel,
+            geminiModel = prefs.getString("ai_gemini_model_v1", d.geminiModel) ?: d.geminiModel,
+            openAiUrl = prefs.getString("ai_openai_url_v1", d.openAiUrl) ?: d.openAiUrl,
+            openAiModel = prefs.getString("ai_openai_model_v1", d.openAiModel) ?: d.openAiModel,
+            openAiReasoningEffort = prefs.getString("ai_openai_reasoning_v1", d.openAiReasoningEffort) ?: d.openAiReasoningEffort,
             aiServiceUrl = prefs.getString("ai_service_url_v1", d.aiServiceUrl) ?: d.aiServiceUrl,
             aiPlayVoice = prefs.getBoolean("ai_play_voice_v1", d.aiPlayVoice),
             aiShowText = prefs.getBoolean("ai_show_text_v1", d.aiShowText),
@@ -430,6 +455,12 @@ class SettingsStore(context: Context) {
             putString("tabs_v1", s.tabs.joinToString(",") { it.name })
             putBoolean("tab_day_offered", true)
             putString("start_tab_v1", s.startTab.name)
+            putString("ai_brain_v1", s.aiBrain.name)
+            putString("ai_claude_model_v1", s.claudeModel)
+            putString("ai_gemini_model_v1", s.geminiModel)
+            putString("ai_openai_url_v1", s.openAiUrl)
+            putString("ai_openai_model_v1", s.openAiModel)
+            putString("ai_openai_reasoning_v1", s.openAiReasoningEffort)
             putString("ai_service_url_v1", s.aiServiceUrl)
             putBoolean("ai_play_voice_v1", s.aiPlayVoice)
             putBoolean("ai_show_text_v1", s.aiShowText)
