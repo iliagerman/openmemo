@@ -2,6 +2,7 @@ package com.openmemo.glasses.ui
 
 import androidx.compose.material.icons.filled.Warning
 import com.openmemo.glasses.ai.CommandModelState
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -175,6 +176,28 @@ private fun AiServiceCard(app: OpenMemoApp, onClick: () -> Unit) {
     val settings by app.settingsStore.settings.collectAsState()
     val items by app.aiInbox.items.collectAsState()
     val pending = items.count { it.pending }
+    if (settings.aiBrain != AiBrain.SERVICE) {
+        val notReady = remember(settings) { app.directAi.notReadyReason() }
+        val model = when (settings.aiBrain) {
+            AiBrain.CLAUDE -> settings.claudeModel
+            AiBrain.GEMINI -> settings.geminiModel
+            else -> settings.openAiModel
+        }
+        GroupCard {
+            SettingRow(
+                title = settings.aiBrain.label,
+                subtitle = when {
+                    notReady != null -> notReady
+                    pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
+                    settings.aiBrain == AiBrain.OPENAI -> "$model · " + settings.openAiUrl.substringAfter("://").substringBefore("/")
+                    else -> model
+                },
+                icon = Icons.Default.AutoAwesome,
+                onClick = onClick
+            ) { if (notReady == null) StatusChip("Ready", Accent, showDot = true) else StatusChip("Not set up", WarnAmber) }
+        }
+        return
+    }
     GroupCard {
         SettingRow(
             title = "My AI service",

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.AppLanguage
 import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.SpeechProvider
@@ -130,7 +131,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("Ring remote", "Map a Bluetooth ring's buttons", Icons.Default.Build) { onOpen(SettingsPage.RING_REMOTE) }
         RowDivider()
-        NavRow("Agent Settings", "Server address, key, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
+        NavRow("Agent Settings", "Who answers, keys, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
         RowDivider()
         NavRow("Recordings", "Microphone, uploads", Icons.Default.FiberManualRecord) { onOpen(SettingsPage.RECORDINGS) }
         RowDivider()
@@ -370,6 +371,23 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     val hasKey = remember(link) { app.secretStore.aiApiKey.isNotEmpty() }
 
     GroupCard {
+        ChoiceRow("Who answers", AiBrain.entries, s.aiBrain, label = { it.label }) { v ->
+            app.settingsStore.update { it.copy(aiBrain = v) }
+            app.directAi.forget()
+        }
+        Text(
+            when (s.aiBrain) {
+                AiBrain.SERVICE -> "Your own server speaking OpenMemo's WebSocket protocol (/openmemo/v1)."
+                AiBrain.OPENAI -> "Any server with an OpenAI-compatible /v1/chat/completions: llama.cpp, vLLM, Ollama, OpenAI…"
+                AiBrain.CLAUDE, AiBrain.GEMINI -> "${s.aiBrain.label} answers straight from the phone with your own API key."
+            },
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+        )
+    }
+    if (s.aiBrain != AiBrain.SERVICE) InAppAgentSettings(app, s.aiBrain)
+
+    SectionLabel(if (s.aiBrain == AiBrain.SERVICE) "My AI service" else "My AI service (optional)")
+    GroupCard {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = url, onValueChange = { url = it.trim() }, singleLine = true,
@@ -418,6 +436,86 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     SpeechProviderSettings(app)
     SectionLabel("Voice commands")
     CommandMatcherSettings(app)
+}
+
+/**
+ * Address, model and key of an in-app agent ([brain] is not SERVICE). Keys are kept in SecretStore (Android
+ * Keystore), one per provider. Save & test asks the agent a short question and shows what came back.
+ */
+@Composable
+private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    var savedTick by remember { mutableStateOf(0) }
+    var url by remember(brain) { mutableStateOf(s.openAiUrl) }
+    var model by remember(brain) {
+        mutableStateOf(when (brain) { AiBrain.CLAUDE -> s.claudeModel; AiBrain.GEMINI -> s.geminiModel; else -> s.openAiModel })
+    }
+    var key by remember(brain) { mutableStateOf("") }
+    var result by remember(brain) { mutableStateOf("") }
+    var testing by remember(brain) { mutableStateOf(false) }
+    val hasKey = remember(brain, savedTick) { app.secretStore.llmApiKey(brain).isNotEmpty() }
+    val isOpenAi = brain == AiBrain.OPENAI
+    val urlValid = !isOpenAi || url.startsWith("https://") || url.startsWith("http://")
+
+    SectionLabel(brain.label)
+    GroupCard {
+        Spacer(Modifier.height(8.dp))
+        if (isOpenAi) {
+            OutlinedTextField(
+                value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                label = { Text("Server address (https://…/v1)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (url.isNotEmpty() && !urlValid) Text("Address must start with https://", color = DangerRed, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+        }
+        OutlinedTextField(
+            value = model, onValueChange = { model = it.trim() }, singleLine = true,
+            label = { Text("Model") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = key, onValueChange = { key = it }, singleLine = true,
+            label = { Text(if (hasKey) "API key (saved, type to replace)" else if (isOpenAi) "API key (if the server needs one)" else "API key") },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (isOpenAi) {
+            ChoiceRow(
+                "Thinking", listOf("", "none", "low", "medium", "high"), s.openAiReasoningEffort,
+                label = { if (it.isEmpty()) "Server default" else it },
+                subtitle = "\"none\" answers fastest"
+            ) { v -> app.settingsStore.update { it.copy(openAiReasoningEffort = v) } }
+        }
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (hasKey) "Key saved on this phone" else "No key yet", color = TextMuted, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Button(enabled = model.isNotBlank() && urlValid && !testing, onClick = {
+                app.settingsStore.update {
+                    when (brain) {
+                        AiBrain.CLAUDE -> it.copy(claudeModel = model)
+                        AiBrain.GEMINI -> it.copy(geminiModel = model)
+                        else -> it.copy(openAiUrl = url, openAiModel = model)
+                    }
+                }
+                if (key.isNotBlank()) app.secretStore.setLlmApiKey(brain, key)
+                key = ""
+                savedTick++
+                testing = true
+                result = "Asking ${brain.label}…"
+                scope.launch {
+                    result = runCatching { app.directAi.ask("Say hello in five words or fewer.") }
+                        .fold({ "✓ $it" }, { "✗ ${it.message}" })
+                    app.directAi.forget() // the test isn't part of the conversation
+                    testing = false
+                }
+            }) { Text("Save & test") }
+        }
+        if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+    }
 }
 
 /** OpenMemo doesn't ship EmbeddingGemma: Google requires each user to accept the Gemma terms and download it. */
@@ -510,7 +608,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
         }
     }
     Text(
-        "Turned-off actions are sent to your AI service as a question. " +
+        "Turned-off actions are sent to the AI as a question. " +
         "Exact phrases: \"next\", \"pause\", \"record meeting\"… EmbeddingGemma also understands other wording " +
             "(\"I don't like this song\") and runs fully on the phone.",
         color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)

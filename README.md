@@ -227,6 +227,23 @@ first load takes up to about 20 s). The matching threshold was tuned on the phon
 - **Update glasses** fetches now. Otherwise feeds refresh when the glasses connect and every 30 minutes.
 - The card shows 3 headlines (the glasses' format), so the next 3 rotate in every 10 minutes.
 
+### Who answers
+
+**Settings → Agent Settings → Who answers** picks the agent for questions asked from the glasses:
+
+| Choice | What it needs |
+|---|---|
+| **AI service (WebSocket)** | Your own server speaking OpenMemo's protocol on `/openmemo/v1` (below). The default. |
+| **OpenAI-compatible** | The base address of any `/v1/chat/completions` server (llama.cpp, vLLM, Ollama, OpenAI…), the model name and, if the server checks one, a Bearer key. **Thinking** sends `reasoning_effort`; `none` answers fastest on servers that support it. |
+| **Claude** | Your Anthropic API key and a model (default `claude-haiku-5-5`). |
+| **Gemini** | Your Google AI Studio key and a model. |
+
+The last three are asked straight from the phone. Only the question and the last six questions and answers
+(forgotten after 30 minutes without a question) are sent, and only to the chosen provider. Keys are stored
+encrypted. **Save & test** asks the agent for a short hello and shows the result. Answers are text on the
+lens; voice replies, proactive messages and recording uploads need the AI service, which can stay set up
+alongside an in-app agent.
+
 ### Your own AI service
 
 OpenMemo connects to your service over one WebSocket (`wss://…`). It sends what you said, then plays and

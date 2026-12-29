@@ -2,6 +2,7 @@ package com.openmemo.glasses.ai
 
 import android.util.Log
 import com.openmemo.glasses.bluetooth.GlassesTransport
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
 import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.data.SettingsStore
@@ -9,22 +10,28 @@ import com.openmemo.glasses.plugins.Plugins
 import com.openmemo.glasses.service.RecordingKind
 import com.openmemo.glasses.service.RecordingManager
 import com.openmemo.glasses.service.UploadQueue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Hands-free flow: glasses trigger → listen → local command (meeting recording) or AI request →
- * "Thinking…" → replies from the service played/shown through [ReplyPlayer] and kept in [AiInbox].
+ * "Thinking…" → replies played/shown through [ReplyPlayer] and kept in [AiInbox]. The reply comes from the
+ * AI service (WebSocket) or, when Settings → Agent Settings picks one, from an in-app agent ([DirectAi]).
  */
 class AssistantController(
     private val settingsStore: SettingsStore,
     private val transport: GlassesTransport,
     private val voice: VoiceAiEngine,
     private val client: AiServiceClient,
+    private val direct: DirectAi,
     private val inbox: AiInbox,
     private val player: ReplyPlayer,
     private val recordings: RecordingManager,
@@ -33,6 +40,9 @@ class AssistantController(
     private val transcriptions: com.openmemo.glasses.transcription.TranscriptionManager
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** In-app agent questions still waiting, by request id, so Cancel can stop them. */
+    private val directJobs = ConcurrentHashMap<String, Job>()
 
     init {
         client.onEvent = ::onServiceEvent
@@ -118,6 +128,7 @@ class AssistantController(
     }
 
     private suspend fun ask(text: String, source: String) {
+        if (settingsStore.settings.value.aiBrain != AiBrain.SERVICE) return askDirect(text)
         val clientId = "u-" + UUID.randomUUID()
         inbox.add(InboxItem(clientId, InboxKind.USER, System.currentTimeMillis(), text, pending = true))
         player.workingChime()
@@ -143,7 +154,47 @@ class AssistantController(
             }
     }
 
+    /** Asks the in-app agent. Its answer goes through the same inbox and player as a service reply. */
+    private fun askDirect(text: String) {
+        val clientId = "u-" + UUID.randomUUID()
+        val who = direct.brain().shortName
+        val askedAt = System.currentTimeMillis()
+        inbox.add(InboxItem(clientId, InboxKind.USER, askedAt, text, requestId = clientId, pending = true))
+        // Started only once it is listed, so a quick failure can't finish before Cancel knows about it.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                player.workingChime()
+                player.showStatus(who, "Thinking…")
+                val answer = direct.ask(text)
+                val now = System.currentTimeMillis()
+                val reply = AiReply(
+                    seq = 0L, replyId = "d-" + UUID.randomUUID(), requestId = clientId, final = true, urgent = false,
+                    title = who, text = answer, audioUrl = null, transcript = null, expiresAtMs = null
+                )
+                inbox.add(InboxItem(reply.replyId, InboxKind.REPLY, now, answer, title = who, requestId = clientId))
+                inbox.update(clientId) { it.copy(pending = false, answeredAtMs = now) }
+                player.enqueue(reply, late = now - askedAt > LATE_AFTER_MS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "$who failed: ${e.message}")
+                inbox.update(clientId) { it.copy(pending = false, progress = e.message) }
+                player.errorTone()
+                player.showStatus(who, e.message ?: "AI request failed")
+            } finally {
+                directJobs.remove(clientId)
+            }
+        }
+        directJobs[clientId] = job
+        job.start()
+    }
+
     fun cancel(requestId: String) {
+        directJobs.remove(requestId)?.let { job ->
+            job.cancel()
+            inbox.updateRequest(requestId) { it.copy(pending = false, progress = "Cancelled") }
+            return
+        }
         scope.launch {
             runCatching { client.request("message.cancel", JSONObject().put("requestId", requestId)) }
             inbox.updateRequest(requestId) { it.copy(pending = false, progress = "Cancelled") }

@@ -16,6 +16,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
 import com.openmemo.glasses.data.SettingsStore
 import org.junit.Assert.assertEquals
@@ -154,5 +155,37 @@ class UiSmokeTest {
         settle()
         shows("Command model is off")
         snapshot("home-model-off")
+    }
+
+    @Test
+    fun agentSettingsKeepTheServiceByDefault_andOfferAnOpenAiCompatibleServer() {
+        assertEquals(AiBrain.SERVICE, app.settingsStore.settings.value.aiBrain)
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        shows("AI service (WebSocket)")
+        shows("Server address (wss://…/openmemo/v1)")
+
+        compose.onNodeWithText("Who answers").performClick()
+        compose.onNodeWithText("OpenAI-compatible").performClick()
+        compose.waitForIdle()
+        assertEquals(AiBrain.OPENAI, app.settingsStore.settings.value.aiBrain)
+        shows("Server address (https://…/v1)")
+        shows("API key (if the server needs one)")
+        shows("Thinking")
+        // The WebSocket service stays available for uploads.
+        shows("MY AI SERVICE (OPTIONAL)")
+        snapshot("settings-agent-openai")
+    }
+
+    @Test
+    fun homeSaysWhatTheChosenAgentStillNeeds() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.CLAUDE) }
+        compose.mainClock.autoAdvance = false
+        launch()
+        settle()
+        shows("Not set up")
+        shows("Add your Claude API key")
     }
 }
