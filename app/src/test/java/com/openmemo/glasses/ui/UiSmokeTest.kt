@@ -16,7 +16,9 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
+import com.openmemo.glasses.data.SpeechProvider
 import com.openmemo.glasses.data.SettingsStore
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -118,7 +120,7 @@ class UiSmokeTest {
         launch()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.waitForIdle()
-        listOf("Glasses", "About me", "Storage", "AI service", "Recordings", "Notifications", "App layout", "Advanced").forEach { row ->
+        listOf("Glasses", "System Language", "About me", "Storage", "Agent Settings", "Recordings", "Notifications", "App layout", "Advanced").forEach { row ->
             compose.onNodeWithText(row).performScrollTo().performClick()
             compose.waitForIdle()
             // The page replaced the list (the list's other rows are gone).
@@ -154,5 +156,68 @@ class UiSmokeTest {
         settle()
         shows("Command model is off")
         snapshot("home-model-off")
+    }
+
+    @Test
+    fun agentSettingsKeepTheServiceByDefault_andOfferAnOpenAiCompatibleServer() {
+        assertEquals(AiBrain.SERVICE, app.settingsStore.settings.value.aiBrain)
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        shows("AI service (WebSocket)")
+        shows("Server address (wss://…/openmemo/v1)")
+
+        compose.onNodeWithText("Who answers").performClick()
+        compose.onNodeWithText("OpenAI-compatible").performClick()
+        compose.waitForIdle()
+        assertEquals(AiBrain.OPENAI, app.settingsStore.settings.value.aiBrain)
+        shows("Server address (https://…/v1)")
+        shows("API key (if the server needs one)")
+        shows("Thinking")
+        // The WebSocket service stays available for uploads.
+        shows("EXTENDED FEATURES")
+        shows("Text to speech, uploads and proactive messages")
+        snapshot("settings-agent-openai")
+    }
+
+    @Test
+    fun homeSaysWhatTheChosenAgentStillNeeds() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.CLAUDE) }
+        compose.mainClock.autoAdvance = false
+        launch()
+        settle()
+        shows("Not set up")
+        shows("Add your Claude API key")
+    }
+
+    @Test
+    fun aSavedKeyShowsAsDots() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.OPENAI) }
+        app.secretStore.setLlmApiKey(AiBrain.OPENAI, "sk-test")
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        shows("API key (saved, type to replace)")
+        shows(SAVED_SECRET_DOTS)
+        check(compose.onAllNodesWithText("sk-test", substring = true).fetchSemanticsNodes().isEmpty()) { "the key itself is on screen" }
+        snapshot("settings-agent-saved-key")
+    }
+
+    @Test
+    fun aKeyFieldCanReuseAnotherSettingsKey() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.OPENAI) }
+        app.secretStore.setSpeechApiKey(SpeechProvider.CUSTOM, "shared-key")
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        shows("Same key as")
+        compose.onAllNodesWithText("Speech server")[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("shared-key", app.secretStore.llmApiKey(AiBrain.OPENAI))
+        shows("Key saved on this phone")
+        snapshot("settings-agent-same-key")
     }
 }

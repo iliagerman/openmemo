@@ -2,6 +2,7 @@ package com.openmemo.glasses.ui
 
 import androidx.compose.material.icons.filled.Warning
 import com.openmemo.glasses.ai.CommandModelState
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -157,8 +158,8 @@ private fun CommandModelWarning(app: OpenMemoApp) {
     val model by app.commandClassifier.status.collectAsState()
     if (settings.commandMatcher != CommandMatcher.GEMMA) return
     val reason = when (model.state) {
-        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → AI service."
-        CommandModelState.FAILED -> "Failed to load. See Settings → AI service."
+        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → Agent Settings."
+        CommandModelState.FAILED -> "Failed to load. See Settings → Agent Settings."
         CommandModelState.LOADING, CommandModelState.READY -> return
     }
     val openSettings = LocalOpenSettings.current
@@ -175,11 +176,33 @@ private fun AiServiceCard(app: OpenMemoApp, onClick: () -> Unit) {
     val settings by app.settingsStore.settings.collectAsState()
     val items by app.aiInbox.items.collectAsState()
     val pending = items.count { it.pending }
+    if (settings.aiBrain != AiBrain.SERVICE) {
+        val notReady = remember(settings) { app.directAi.notReadyReason() }
+        val model = when (settings.aiBrain) {
+            AiBrain.CLAUDE -> settings.claudeModel
+            AiBrain.GEMINI -> settings.geminiModel
+            else -> settings.openAiModel
+        }
+        GroupCard {
+            SettingRow(
+                title = settings.aiBrain.label,
+                subtitle = when {
+                    notReady != null -> notReady
+                    pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
+                    settings.aiBrain == AiBrain.OPENAI -> "$model · " + settings.openAiUrl.substringAfter("://").substringBefore("/")
+                    else -> model
+                },
+                icon = Icons.Default.AutoAwesome,
+                onClick = onClick
+            ) { if (notReady == null) StatusChip("Ready", Accent, showDot = true) else StatusChip("Not set up", WarnAmber) }
+        }
+        return
+    }
     GroupCard {
         SettingRow(
             title = "My AI service",
             subtitle = when {
-                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → AI service"
+                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → Agent Settings"
                 pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
                 else -> settings.aiServiceUrl.substringAfter("://").substringBefore("/")
             },
