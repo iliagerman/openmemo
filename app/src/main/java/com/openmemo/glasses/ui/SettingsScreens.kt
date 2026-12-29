@@ -77,7 +77,7 @@ enum class SettingsPage(val title: String) {
     RING_REMOTE("Ring remote"),
     GLASSES("Glasses"),
     LANGUAGE("System Language"),
-    AI_SERVICE("AI service"),
+    AI_SERVICE("Agent Settings"),
     RECORDINGS("Recordings"),
     WHISPER_MODELS("Transcription models"),
     NOTIFICATIONS("Notifications"),
@@ -130,7 +130,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("Ring remote", "Map a Bluetooth ring's buttons", Icons.Default.Build) { onOpen(SettingsPage.RING_REMOTE) }
         RowDivider()
-        NavRow("AI service", "Server address, key, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
+        NavRow("Agent Settings", "Server address, key, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
         RowDivider()
         NavRow("Recordings", "Microphone, uploads", Icons.Default.FiberManualRecord) { onOpen(SettingsPage.RECORDINGS) }
         RowDivider()
@@ -641,7 +641,7 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
         if (s.transcriptionEngine == TranscriptionEngine.CLOUD || s.cloudForLongerThanMin > 0) {
             RowDivider()
             ChoiceRow("Cloud provider", listOf(SpeechProvider.OPENAI, SpeechProvider.ELEVENLABS, SpeechProvider.CUSTOM), s.transcriptionCloud,
-                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address: Settings → AI service → Speech to text" else null) { v ->
+                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address: Settings → Agent Settings → Speech to text" else null) { v ->
                 app.settingsStore.update { it.copy(transcriptionCloud = v) }
             }
             if (s.transcriptionCloud != SpeechProvider.CUSTOM) CloudKeyField(app, s.transcriptionCloud)
@@ -654,7 +654,7 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
 }
 
 /**
- * API key for a cloud speech provider (shared with Settings → AI service → Speech to text), with a live
+ * API key for a cloud speech provider (shared with Settings → Agent Settings → Speech to text), with a live
  * check that the provider accepts it. Saving a working key retries the parts that waited for it.
  */
 @Composable

@@ -139,7 +139,7 @@ class AssistantController(
                 inbox.update(clientId) { it.copy(pending = false, progress = e.message) }
                 player.errorTone()
                 val offline = (e as? AiServiceException)?.code == "offline"
-                player.showStatus("AI", if (offline) "AI service not connected. Check Settings → AI service." else e.message ?: "AI request failed")
+                player.showStatus("AI", if (offline) "AI service not connected. Check Settings → Agent Settings." else e.message ?: "AI request failed")
             }
     }
 

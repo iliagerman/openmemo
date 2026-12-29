@@ -132,7 +132,7 @@ setting supports:
   Needs the glasses connected.
 - **📱 App:** English, Hebrew or Spanish. It sets the letters preloaded for the lens, and the quick replies
   and example teleprompter script until you edit them. Hebrew adds a *Visual RTL shaping* switch.
-- **👂 Listens:** the speech language (also Settings → AI service → Speech language): one of the three, or
+- **👂 Listens:** the speech language (also Settings → Agent Settings → Speech language): one of the three, or
   **Mixed** (an Android 14+ recognizer detects English, Hebrew or Spanish as you speak; cloud providers detect
   it themselves).
 - **📝 Recordings:** the transcription language (also Settings → Recordings → Language): one of the three, or
@@ -156,7 +156,7 @@ the last app to connect wins.
 
 ### Speech to text
 
-**Settings → AI service → Speech to text → Provider**:
+**Settings → Agent Settings → Speech to text → Provider**:
 
 | Provider | Microphone | Cost | Notes |
 |---|---|---|---|
@@ -175,7 +175,7 @@ the last app to connect wins.
 
 ### Voice commands and EmbeddingGemma
 
-**Settings → AI service → Voice commands** decides what counts as a command and what goes to your AI service.
+**Settings → Agent Settings → Voice commands** decides what counts as a command and what goes to your AI service.
 
 - **EmbeddingGemma on the phone** (default): the model decides. It understands free wording ("I don't like this
   song", "shut the music off"), runs fully on the phone and needs no internet. If it says a sentence isn't a
@@ -201,7 +201,7 @@ user to accept the Gemma license and download it themselves. Using it means agre
 1. Open [huggingface.co/litert-community/embeddinggemma-300m](https://huggingface.co/litert-community/embeddinggemma-300m),
    sign in and accept Google's Gemma license.
 2. On the phone, download `embeddinggemma-300M_seq256_mixed-precision.tflite` and `sentencepiece.model`.
-3. In OpenMemo open Settings → AI service → Voice commands, tap **Import model files** and pick both files.
+3. In OpenMemo open Settings → Agent Settings → Voice commands, tap **Import model files** and pick both files.
 4. Type a sentence in **Try a sentence** and tap **Test** to see which action it maps to.
 
 The model loads in the background when the app starts (about 0.2 s once its examples are cached; the very
@@ -233,7 +233,7 @@ OpenMemo connects to your service over one WebSocket (`wss://…`). It sends wha
 shows whatever comes back, including long-running and proactive messages. Messages are queued and
 acknowledged, so nothing is lost when the connection drops.
 
-- **Settings → AI service:** enter the address and API key (stored encrypted).
+- **Settings → Agent Settings:** enter the address and API key (stored encrypted).
 - **Connecting your own AI application:** [docs/ai-integration/README.md](docs/ai-integration/README.md).
 - Spec: [docs/AI_SERVICE_PROTOCOL.md](docs/AI_SERVICE_PROTOCOL.md).
 - A working mock server (Python, speaks Hebrew and English on macOS): [tools/mock-ai-service](tools/mock-ai-service).
@@ -262,7 +262,7 @@ is also saved as `transcript.txt` next to the audio.
 | Engine | Where | Notes |
 |---|---|---|
 | **On the phone (Whisper)** (default) | fully on the phone, offline | Runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Pick and download a model in **Models**. |
-| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys and custom address from Settings → AI service → Speech to text. |
+| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys and custom address from Settings → Agent Settings → Speech to text. |
 
 - **Language:** English, Hebrew or Spanish, or detect for each recording (also Settings → System Language →
   📝 Recordings).

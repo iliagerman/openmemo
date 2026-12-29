@@ -157,8 +157,8 @@ private fun CommandModelWarning(app: OpenMemoApp) {
     val model by app.commandClassifier.status.collectAsState()
     if (settings.commandMatcher != CommandMatcher.GEMMA) return
     val reason = when (model.state) {
-        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → AI service."
-        CommandModelState.FAILED -> "Failed to load. See Settings → AI service."
+        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → Agent Settings."
+        CommandModelState.FAILED -> "Failed to load. See Settings → Agent Settings."
         CommandModelState.LOADING, CommandModelState.READY -> return
     }
     val openSettings = LocalOpenSettings.current
@@ -179,7 +179,7 @@ private fun AiServiceCard(app: OpenMemoApp, onClick: () -> Unit) {
         SettingRow(
             title = "My AI service",
             subtitle = when {
-                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → AI service"
+                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → Agent Settings"
                 pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
                 else -> settings.aiServiceUrl.substringAfter("://").substringBefore("/")
             },
