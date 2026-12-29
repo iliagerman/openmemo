@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.data.AiBrain
+import com.openmemo.glasses.data.KeySlot
 import com.openmemo.glasses.data.AppLanguage
 import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.SpeechProvider
@@ -367,7 +368,8 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     val link by app.aiClient.status.collectAsState()
     var url by remember { mutableStateOf(s.aiServiceUrl) }
     var key by remember { mutableStateOf("") }
-    val hasKey = remember(link) { app.secretStore.aiApiKey.isNotEmpty() }
+    var savedTick by remember { mutableStateOf(0) }
+    val hasKey = remember(link, savedTick) { app.secretStore.aiApiKey.isNotEmpty() }
 
     GroupCard {
         ChoiceRow("Who answers", AiBrain.entries, s.aiBrain, label = { it.label }) { v ->
@@ -408,6 +410,10 @@ private fun AiServiceSettings(app: OpenMemoApp) {
             visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.fillMaxWidth()
         )
+        SameKeyAs(app, KeySlot.AI_SERVICE, savedTick) {
+            savedTick++
+            app.aiClient.restart()
+        }
         val urlValid = url.isEmpty() || url.startsWith("wss://") || url.startsWith("ws://")
         if (!urlValid) Text("Address must start with wss://", color = DangerRed, fontSize = 12.sp)
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -489,6 +495,7 @@ private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
             visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.fillMaxWidth()
         )
+        SameKeyAs(app, KeySlot.of(brain), savedTick) { savedTick++ }
         if (isOpenAi) {
             ChoiceRow(
                 "Thinking", listOf("", "none", "low", "medium", "high"), s.openAiReasoningEffort,
@@ -521,6 +528,26 @@ private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
             }) { Text("Save & test") }
         }
         if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+    }
+}
+
+/**
+ * "Same key as: AI server · Speech server": saves another setting's key as [target]'s with one tap, for people
+ * who use one key for several settings. Only names the settings; the keys never show. [refresh] re-reads them.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SameKeyAs(app: OpenMemoApp, target: KeySlot, refresh: Any?, onCopied: () -> Unit) {
+    val sources = remember(target, refresh) { app.secretStore.reusableKeys(target) }
+    if (sources.isEmpty()) return
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text("Same key as", color = TextMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        sources.forEach { source ->
+            TextButton(onClick = {
+                app.secretStore.copyKey(source, target)
+                onCopied()
+            }) { Text(source.label, fontSize = 13.sp) }
+        }
     }
 }
 
@@ -649,6 +676,7 @@ private fun SpeechProviderSettings(app: OpenMemoApp) {
                 visualTransformation = SavedSecretMask(hasKey),
                 modifier = Modifier.fillMaxWidth()
             )
+            KeySlot.of(s.speechProvider)?.let { slot -> SameKeyAs(app, slot, savedTick) { savedTick++ } }
             val urlValid = s.speechProvider != SpeechProvider.CUSTOM || url.startsWith("https://") || url.startsWith("http://")
             Row(Modifier.padding(vertical = 10.dp)) {
                 Spacer(Modifier.weight(1f))
@@ -792,6 +820,7 @@ private fun CloudKeyField(app: OpenMemoApp, provider: SpeechProvider) {
             savedTick++
         }) { Text("Save") }
     }
+    KeySlot.of(provider)?.let { slot -> SameKeyAs(app, slot, savedTick) { savedTick++ } }
     val (text, color) = when {
         !hasKey -> "No key saved yet" to TextMuted
         check == null -> "Checking the key…" to TextMuted
