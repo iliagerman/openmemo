@@ -652,6 +652,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
 private fun SpeechProviderSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
     var url by remember { mutableStateOf(s.speechCustomUrl) }
+    var model by remember { mutableStateOf(s.speechCustomModel) }
     var key by remember(s.speechProvider) { mutableStateOf("") }
     var savedTick by remember { mutableStateOf(0) }
     val hasKey = remember(s.speechProvider, savedTick) { app.secretStore.speechApiKey(s.speechProvider).isNotEmpty() }
@@ -668,6 +669,13 @@ private fun SpeechProviderSettings(app: OpenMemoApp) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = model, onValueChange = { model = it.trim() }, singleLine = true,
+                    label = { Text("Model") },
+                    supportingText = { Text("The name your server knows the model by. Empty = whisper-1.") },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -681,7 +689,9 @@ private fun SpeechProviderSettings(app: OpenMemoApp) {
             Row(Modifier.padding(vertical = 10.dp)) {
                 Spacer(Modifier.weight(1f))
                 Button(enabled = urlValid, onClick = {
-                    app.settingsStore.update { it.copy(speechCustomUrl = url) }
+                    val chosen = model.ifEmpty { com.openmemo.glasses.ai.CloudSpeechToText.DEFAULT_CUSTOM_MODEL }
+                    model = chosen
+                    app.settingsStore.update { it.copy(speechCustomUrl = url, speechCustomModel = chosen) }
                     if (key.isNotBlank()) app.secretStore.setSpeechApiKey(s.speechProvider, key)
                     key = ""
                     savedTick++
@@ -773,7 +783,7 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
         if (s.transcriptionEngine == TranscriptionEngine.CLOUD || s.cloudForLongerThanMin > 0) {
             RowDivider()
             ChoiceRow("Cloud provider", listOf(SpeechProvider.OPENAI, SpeechProvider.ELEVENLABS, SpeechProvider.CUSTOM), s.transcriptionCloud,
-                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address: Settings → Agent Settings → Speech to text" else null) { v ->
+                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address and model: Settings → Agent Settings → Speech to text" else null) { v ->
                 app.settingsStore.update { it.copy(transcriptionCloud = v) }
             }
             if (s.transcriptionCloud != SpeechProvider.CUSTOM) CloudKeyField(app, s.transcriptionCloud)

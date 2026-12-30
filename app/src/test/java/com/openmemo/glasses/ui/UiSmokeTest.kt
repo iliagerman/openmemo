@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
@@ -219,5 +220,20 @@ class UiSmokeTest {
         assertEquals("shared-key", app.secretStore.llmApiKey(AiBrain.OPENAI))
         shows("Key saved on this phone")
         snapshot("settings-agent-same-key")
+    }
+
+    @Test
+    fun theCustomSpeechServerAsksForTheModelTyped() {
+        app.settingsStore.update { it.copy(speechProvider = SpeechProvider.CUSTOM, speechCustomUrl = "https://stt.example") }
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("whisper-1").performScrollTo().performTextReplacement("large-v3-turbo")
+        compose.onAllNodesWithText("Save")[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("large-v3-turbo", app.settingsStore.settings.value.speechCustomModel)
+        assertEquals("large-v3-turbo", SettingsStore(app).settings.value.speechCustomModel)
+        snapshot("settings-speech-custom-model")
     }
 }

@@ -301,7 +301,7 @@ class VoiceAiEngine(
             val result = runCatching {
                 CloudSpeechToText.transcribe(
                     s.speechProvider, s.speechCustomUrl, secretStore.speechApiKey(s.speechProvider),
-                    s.aiLanguage, GlassesMicRecorder.toWav(pcm)
+                    s.aiLanguage, GlassesMicRecorder.toWav(pcm), customModel = s.speechCustomModel
                 )
             }
             mainHandler.post {

@@ -160,6 +160,8 @@ data class AppSettings(
     val speechProvider: SpeechProvider = SpeechProvider.PHONE,
     /** Base address of an OpenAI-compatible server, e.g. https://host:8448 (tools/whisper-server). */
     val speechCustomUrl: String = "",
+    /** The model the custom server is asked for. Shared with recordings, like the address. */
+    val speechCustomModel: String = com.openmemo.glasses.ai.CloudSpeechToText.DEFAULT_CUSTOM_MODEL,
     val commandMatcher: CommandMatcher = CommandMatcher.GEMMA,
     val disabledVoiceCommands: Set<com.openmemo.glasses.ai.VoiceCommand> = emptySet(),
 
@@ -353,6 +355,7 @@ class SettingsStore(context: Context) {
             aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
+            speechCustomModel = prefs.getString("stt_custom_model_v1", null)?.takeIf { it.isNotBlank() } ?: d.speechCustomModel,
             uploadRecordings = prefs.getBoolean("rec_upload", d.uploadRecordings),
             transcriptionEngine = TranscriptionEngine.entries.firstOrNull { it.name == prefs.getString("tx_engine", null) } ?: d.transcriptionEngine,
             transcriptionModelId = prefs.getString("tx_model", d.transcriptionModelId) ?: d.transcriptionModelId,
@@ -441,6 +444,7 @@ class SettingsStore(context: Context) {
             putString("ai_lang", s.aiLanguage)
             putString("stt_provider", s.speechProvider.name)
             putString("stt_custom_url", s.speechCustomUrl)
+            putString("stt_custom_model_v1", s.speechCustomModel)
             putString("cmd_matcher_v2", s.commandMatcher.name)
             putBoolean("rec_upload", s.uploadRecordings)
             putString("tx_engine", s.transcriptionEngine.name)

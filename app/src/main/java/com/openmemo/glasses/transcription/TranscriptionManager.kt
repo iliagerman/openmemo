@@ -208,7 +208,8 @@ class TranscriptionManager(
             setStatus(id, "Sending part ${i + 1}/${parts.size} to ${provider.label}…")
             val text = CloudSpeechToText.transcribe(
                 provider, s.speechCustomUrl, key, language, part.readBytes(),
-                fileName = part.name, mime = com.openmemo.glasses.service.RecordingManager.audioMimeType(part), openAiModel = "gpt-4o-transcribe"
+                fileName = part.name, mime = com.openmemo.glasses.service.RecordingManager.audioMimeType(part), openAiModel = "gpt-4o-transcribe",
+                customModel = s.speechCustomModel
             )
             if (parts.size > 1) "— Part ${i + 1} —\n$text\n" else text
         }.joinToString("\n")

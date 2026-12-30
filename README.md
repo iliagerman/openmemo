@@ -164,7 +164,7 @@ the last app to connect wins.
 | **Phone on-device** | the glasses' | free, offline | Android's offline recognizer (Android 12+). Best for English. |
 | **OpenAI** | the glasses' | paid | Paste an OpenAI API key. |
 | **ElevenLabs** | the glasses' | paid | Paste an ElevenLabs API key (Scribe). |
-| **Custom** | the glasses' | your server | Any OpenAI-compatible `/v1/audio/transcriptions` server, e.g. [tools/whisper-server](tools/whisper-server). |
+| **Custom** | the glasses' | your server | Any OpenAI-compatible `/v1/audio/transcriptions` server, e.g. [tools/whisper-server](tools/whisper-server). Set the **Model** your server expects (default `whisper-1`). |
 
 - Keys are stored encrypted on the phone.
 - Set **Speech language** on the same screen (also Settings → System Language → 👂 Listens): English, Hebrew or
@@ -279,7 +279,7 @@ is also saved as `transcript.txt` next to the audio.
 | Engine | Where | Notes |
 |---|---|---|
 | **On the phone (Whisper)** (default) | fully on the phone, offline | Runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Pick and download a model in **Models**. |
-| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys and custom address from Settings → Agent Settings → Speech to text. |
+| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys, custom address and model from Settings → Agent Settings → Speech to text. |
 
 - **Language:** English, Hebrew or Spanish, or detect for each recording (also Settings → System Language →
   📝 Recordings).

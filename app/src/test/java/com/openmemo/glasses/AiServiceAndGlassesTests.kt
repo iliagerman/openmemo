@@ -140,6 +140,22 @@ class SpeechToTextTests {
     }
 
     @org.junit.Test
+    fun customServerIsAskedForTheChosenModel() {
+        fun modelSent(customModel: String): String {
+            val req = com.openmemo.glasses.ai.CloudSpeechToText.buildRequest(
+                com.openmemo.glasses.data.SpeechProvider.CUSTOM, "https://h:8448", "", "en-US", wav, customModel = customModel
+            )
+            val body = okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            return Regex("name=\"model\"\\r?\\n(?:[^\\r\\n]+\\r?\\n)*\\r?\\n([^\\r\\n]+)").find(body)!!.groupValues[1]
+        }
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent("large-v3-turbo"))
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent(" large-v3-turbo "))
+        // Servers that alias their model to OpenAI's name keep working when nothing is set.
+        org.junit.Assert.assertEquals("whisper-1", modelSent(""))
+        org.junit.Assert.assertEquals("whisper-1", com.openmemo.glasses.data.AppSettings().speechCustomModel)
+    }
+
+    @org.junit.Test
     fun wavHeaderDescribes16kMono() {
         org.junit.Assert.assertEquals(44 + 3200, wav.size)
         org.junit.Assert.assertEquals("RIFF", String(wav, 0, 4))
