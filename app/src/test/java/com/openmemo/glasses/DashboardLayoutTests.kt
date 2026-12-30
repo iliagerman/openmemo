@@ -13,7 +13,11 @@ class DashboardLayoutTests {
         assertArrayEquals(hex.split(" ").map { it.toInt(16).toByte() }.toByteArray(), wire)
         val selectedNews = MemoProtocol.setDashboardCards(draft.copy(selected = NEWS))
         assertEquals(6, selectedNews.bodyFields.first().asUint8())
-        assertEquals("[6,10,4,2]", selectedNews.bodyFields.last().asUtf8())
+        assertEquals("[6,11,4,2]", selectedNews.bodyFields.last().asUtf8())
+    }
+
+    @Test fun aDraftSavedWithCalendarsOlderIdStillLoads() {
+        assertEquals(DashboardLayout(CALENDAR, listOf(NEWS, CALENDAR)), DashboardLayout.fromJson("""{"selected":10,"order":[6,10]}"""))
     }
 
     @Test fun movingAndHidingCardsKeepsAValidIndependentSelection() {
@@ -35,7 +39,7 @@ class DashboardLayoutTests {
         val draft = DashboardLayout(IDEA_NOTES, listOf(NEWS, MEDIA, IDEA_NOTES, TODO))
         assertEquals(draft, DashboardLayout.fromJson(draft.toJson()))
         for (raw in listOf("{}", "not json", """{"selected":99,"order":[99]}""", """{"selected":2,"order":[]}""",
-            """{"selected":2,"order":[6]}""", """{"selected":6,"order":[6,6]}""", """{"selected":6,"order":[6,10,4,2,8]}""")) {
+            """{"selected":2,"order":[6]}""", """{"selected":6,"order":[6,6]}""", """{"selected":6,"order":[6,11,4,2,8]}""")) {
             assertTrue(raw, runCatching { DashboardLayout.fromJson(raw) }.isFailure)
         }
     }

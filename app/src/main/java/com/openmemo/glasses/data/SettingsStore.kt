@@ -32,6 +32,7 @@ enum class GlassesShortcut(val id: Int, val label: String) {
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
             2 -> "Teleprompter"
             3 -> "Translate"
+            20 -> "Pomodoro"
             else -> "Glasses action $id"
         }
     }

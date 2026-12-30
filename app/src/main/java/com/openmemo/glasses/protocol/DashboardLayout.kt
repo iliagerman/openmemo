@@ -3,9 +3,18 @@ package com.openmemo.glasses.protocol
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Home cards by firmware id. The firmware draws 10 and 11 the same (`cstyle_sche`); the official app sends
+ * Calendar as 11 on 1.0.4.127, so OpenMemo does too, and still reads 10 from drafts saved before.
+ */
 enum class DashboardCard(val id: Int, val label: String) {
-    NOTIFICATIONS(2, "Notifications"), CALENDAR(10, "Calendar"), STOCKS(4, "Stocks"), NEWS(6, "News"),
-    IDEA_NOTES(8, "Idea Notes"), MEDIA(12, "Media / lyrics"), TODO(9, "To-Do")
+    NOTIFICATIONS(2, "Notifications"), CALENDAR(11, "Calendar"), STOCKS(4, "Stocks"), NEWS(6, "News"),
+    IDEA_NOTES(8, "Idea Notes"), MEDIA(12, "Media / lyrics"), TODO(9, "To-Do");
+
+    companion object {
+        /** The card with [id], counting Calendar's older id 10. */
+        fun byId(id: Any?): DashboardCard = if (id == 10) CALENDAR else entries.single { it.id == id }
+    }
 }
 
 /** The phone's proposed Home cards, not a layout read from the glasses. */
@@ -38,9 +47,8 @@ data class DashboardLayout(
     companion object {
         fun fromJson(text: String): DashboardLayout {
             val obj = JSONObject(text)
-            fun card(value: Any?) = DashboardCard.entries.single { it.id == value }
             val order = obj.getJSONArray("order")
-            return DashboardLayout(card(obj.get("selected")), List(order.length()) { card(order.get(it)) })
+            return DashboardLayout(DashboardCard.byId(obj.get("selected")), List(order.length()) { DashboardCard.byId(order.get(it)) })
         }
     }
 }
