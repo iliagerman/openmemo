@@ -90,11 +90,18 @@ class VoiceAiEngine(
             _state.value = VoiceAiState(phase = VoiceAiPhase.LISTENING)
             val routedBtMic = settingsStore.settings.value.recorderUseBluetoothMic && BluetoothMicRouter.acquireGlassesMic(context)
             // The recognizer is really listening only after the glasses mic link opens (~3 s); words spoken before
-            // are lost, so say "One moment…" until then, and beep + "Listening…" once ready.
+            // are lost, so say what is still being waited for: [MIC_LINK_STEP] until Android reports the link
+            // open, then [MIC_AUDIO_STEP] until the mic sends sound, then beep + "Listening…".
             // A long-press opens the glasses' own Voice AI view, which keeps their mic (we get silence) and ignores
             // our text: close it now and use pop-up banners (the live-text view shows the translation app loading).
+            if (routedBtMic && fromGlassesButton) {
+                val watching = turnId
+                stopWatchingLink = BluetoothMicRouter.watchLinkOpen(context) {
+                    if (watching == turnId && listeningCue != null) updateBanner(MIC_AUDIO_STEP)
+                }
+            }
             scope.launch {
-                val wait = if (routedBtMic) "One moment…" else listeningHint
+                val wait = if (routedBtMic) MIC_LINK_STEP else listeningHint
                 if (fromGlassesButton) {
                     transport.sendAckTracked(MemoProtocol.voiceAiClose(), waitAck = false)
                     holdBanner(wait ?: "Listening…", promptHeader)
@@ -398,10 +405,11 @@ class VoiceAiEngine(
 
     /**
      * Shows [text] as a pop-up and shows it again every few seconds: the glasses close a pop-up after about
-     * 5 s, and waiting for the mic plus listening often takes longer ("One moment…" went blank before
+     * 5 s, and waiting for the mic plus listening often takes longer (the wait went blank before
      * "Listening…", which then vanished mid-question).
      */
     private fun holdBanner(text: String, header: String) {
+        bannerHeader = header
         bannerJob?.cancel()
         bannerJob = scope.launch {
             while (isActive) {
@@ -409,6 +417,16 @@ class VoiceAiEngine(
                 delay(BANNER_REFRESH_MS)
             }
         }
+    }
+
+    @Volatile private var bannerHeader = "AI"
+
+    /** Stops waiting for the Bluetooth mic link to open (set while a turn waits for it). */
+    private var stopWatchingLink: (() -> Unit)? = null
+
+    /** Changes the text of the pop-up being held, if there is one. */
+    private fun updateBanner(text: String) {
+        if (bannerJob != null) holdBanner(text, bannerHeader)
     }
 
     private fun dropBanner() {
@@ -419,6 +437,8 @@ class VoiceAiEngine(
     /** Releases the recognizer and mic, then runs the turn-end callback once. Main thread. */
     private fun endTurn() {
         dropBanner()
+        stopWatchingLink?.invoke()
+        stopWatchingLink = null
         turnId++
         recognizer?.let { runCatching { it.stopListening() }; it.destroy() }
         recognizer = null
@@ -440,6 +460,9 @@ class VoiceAiEngine(
         const val MAX_LISTEN_MS = 10_000L
         /** Each re-send redraws the pop-up (a blink), so only as the glasses would close it on their own. */
         const val BANNER_REFRESH_MS = 5_000L
+        /** The two waits before the glasses mic hears, shown in turn (about 3 s each): the link, then sound. */
+        const val MIC_LINK_STEP = "Opening Bluetooth mic link…"
+        const val MIC_AUDIO_STEP = "Waiting for mic audio…"
         const val PAUSE_AFTER_WORDS_MS = 1_200L
         val FEED_REJECTED_ERRORS = setOf(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         val RETRYABLE_ERRORS = setOf(
