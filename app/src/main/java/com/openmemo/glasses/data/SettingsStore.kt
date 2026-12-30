@@ -60,6 +60,13 @@ enum class AiBrain(val label: String, val shortName: String) {
     GEMINI("Gemini", "Gemini")
 }
 
+/** Who reads an in-app agent's answer aloud (Settings → Agent Settings → Voice). */
+enum class AnswerVoice(val label: String) {
+    OFF("Off"),
+    PHONE("Phone voice"),
+    SERVER("Speech server")
+}
+
 object AppSettingsDefaults {
     const val DEVICE_NAME = "MemoMind One"
 }
@@ -182,6 +189,12 @@ data class AppSettings(
     val openAiModel: String = "",
     /** Sent as `reasoning_effort`; blank = the server's default, "none" = no thinking. */
     val openAiReasoningEffort: String = "",
+    /** Reads in-app agents' answers aloud; the key of the speech server lives in SecretStore. */
+    val answerVoice: AnswerVoice = AnswerVoice.OFF,
+    /** Base address of an OpenAI-compatible server with /v1/audio/speech, e.g. https://host or https://host/v1. */
+    val voiceServerUrl: String = "",
+    val voiceServerModel: String = com.openmemo.glasses.ai.SpokenAnswers.DEFAULT_MODEL,
+    val voiceServerVoice: String = com.openmemo.glasses.ai.SpokenAnswers.DEFAULT_VOICE,
 
     // Own AI service (docs/AI_SERVICE_PROTOCOL.md). The API key lives in SecretStore, not here.
     val aiServiceUrl: String = "",
@@ -381,6 +394,10 @@ class SettingsStore(context: Context) {
             openAiUrl = prefs.getString("ai_openai_url_v1", d.openAiUrl) ?: d.openAiUrl,
             openAiModel = prefs.getString("ai_openai_model_v1", d.openAiModel) ?: d.openAiModel,
             openAiReasoningEffort = prefs.getString("ai_openai_reasoning_v1", d.openAiReasoningEffort) ?: d.openAiReasoningEffort,
+            answerVoice = AnswerVoice.entries.firstOrNull { it.name == prefs.getString("ai_voice_v1", null) } ?: d.answerVoice,
+            voiceServerUrl = prefs.getString("ai_voice_url_v1", d.voiceServerUrl) ?: d.voiceServerUrl,
+            voiceServerModel = prefs.getString("ai_voice_model_v1", null)?.takeIf { it.isNotBlank() } ?: d.voiceServerModel,
+            voiceServerVoice = prefs.getString("ai_voice_voice_v1", null)?.takeIf { it.isNotBlank() } ?: d.voiceServerVoice,
             aiServiceUrl = prefs.getString("ai_service_url_v1", d.aiServiceUrl) ?: d.aiServiceUrl,
             aiPlayVoice = prefs.getBoolean("ai_play_voice_v1", d.aiPlayVoice),
             aiShowText = prefs.getBoolean("ai_show_text_v1", d.aiShowText),
@@ -465,6 +482,10 @@ class SettingsStore(context: Context) {
             putString("ai_openai_url_v1", s.openAiUrl)
             putString("ai_openai_model_v1", s.openAiModel)
             putString("ai_openai_reasoning_v1", s.openAiReasoningEffort)
+            putString("ai_voice_v1", s.answerVoice.name)
+            putString("ai_voice_url_v1", s.voiceServerUrl)
+            putString("ai_voice_model_v1", s.voiceServerModel)
+            putString("ai_voice_voice_v1", s.voiceServerVoice)
             putString("ai_service_url_v1", s.aiServiceUrl)
             putBoolean("ai_play_voice_v1", s.aiPlayVoice)
             putBoolean("ai_show_text_v1", s.aiShowText)

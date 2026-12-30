@@ -47,6 +47,10 @@ class AssistantController(
     init {
         client.onEvent = ::onServiceEvent
         client.onServiceRequest = ::onServiceRequest
+        // The answer stays on the lens and in the AI tab; the tab also says why it wasn't heard.
+        player.onVoiceError = { reply, message ->
+            inbox.add(InboxItem("v-" + reply.replyId, InboxKind.FAILED, System.currentTimeMillis(), "Not read aloud: $message", requestId = reply.requestId))
+        }
         recordings.onPartFinished = { meta, file, part, last, durationMs ->
             val s = settingsStore.settings.value
             if (s.uploadRecordings) uploads.enqueue(meta, file, part, last, durationMs)
@@ -62,6 +66,7 @@ class AssistantController(
 
     /** Glasses temple long-press / AI shortcut: listen for a question or a recording command. */
     fun onGlassesTrigger() {
+        player.stopSpeaking()
         scope.launch {
             recordings.pauseForListening()
             voice.startVoiceTurn(
@@ -159,6 +164,7 @@ class AssistantController(
         val clientId = "u-" + UUID.randomUUID()
         val who = direct.brain().shortName
         val askedAt = System.currentTimeMillis()
+        player.stopSpeaking()
         inbox.add(InboxItem(clientId, InboxKind.USER, askedAt, text, requestId = clientId, pending = true))
         // Started only once it is listed, so a quick failure can't finish before Cancel knows about it.
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -169,7 +175,7 @@ class AssistantController(
                 val now = System.currentTimeMillis()
                 val reply = AiReply(
                     seq = 0L, replyId = "d-" + UUID.randomUUID(), requestId = clientId, final = true, urgent = false,
-                    title = who, text = answer, audioUrl = null, transcript = null, expiresAtMs = null
+                    title = who, text = answer, audioUrl = null, transcript = null, expiresAtMs = null, speak = true
                 )
                 inbox.add(InboxItem(reply.replyId, InboxKind.REPLY, now, answer, title = who, requestId = clientId))
                 inbox.update(clientId) { it.copy(pending = false, answeredAtMs = now) }

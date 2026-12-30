@@ -29,4 +29,10 @@ class KeySlotTests {
         listOf(SpeechProvider.OPENAI, SpeechProvider.ELEVENLABS, SpeechProvider.CUSTOM).forEach { assertEquals(it, KeySlot.of(it)!!.speech) }
         assertNull(KeySlot.of(SpeechProvider.PHONE))
     }
+
+    @Test fun theVoiceServerCanReuseTheSpeechServersKey() {
+        val keys = mapOf(KeySlot.SPEECH_SERVER to "shared", KeySlot.VOICE_SERVER to "")
+        assertEquals(listOf(KeySlot.SPEECH_SERVER), KeySlot.reusable(KeySlot.VOICE_SERVER, keys))
+        assertEquals(listOf(KeySlot.VOICE_SERVER), KeySlot.reusable(KeySlot.AGENT_SERVER, mapOf(KeySlot.VOICE_SERVER to "tts")))
+    }
 }

@@ -32,17 +32,27 @@ class SecretStore(context: Context) {
         if (brain == AiBrain.SERVICE) aiApiKey = value else prefs.edit().putString("llm_key_${brain.name}", value.trim()).apply()
     }
 
+    /** API key for the speech server that reads answers aloud (Agent Settings → Voice). */
+    var voiceApiKey: String
+        get() = prefs.getString(KEY_VOICE_API_KEY, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_VOICE_API_KEY, value.trim()).apply()
+
     /** The saved key of [slot], or "" when there is none. */
     fun key(slot: KeySlot): String = when {
         slot.brain != null -> llmApiKey(slot.brain)
-        else -> speechApiKey(slot.speech!!)
+        slot.speech != null -> speechApiKey(slot.speech)
+        else -> voiceApiKey
     }
 
     /** Saves the key of [from] as the key of [to] too, without it passing through the screen. */
     fun copyKey(from: KeySlot, to: KeySlot) {
         val value = key(from)
         if (value.isEmpty()) return
-        if (to.brain != null) setLlmApiKey(to.brain, value) else setSpeechApiKey(to.speech!!, value)
+        when {
+            to.brain != null -> setLlmApiKey(to.brain, value)
+            to.speech != null -> setSpeechApiKey(to.speech, value)
+            else -> voiceApiKey = value
+        }
     }
 
     /** The other settings whose saved key [target] could reuse; see [KeySlot.reusable]. */
@@ -55,6 +65,7 @@ class SecretStore(context: Context) {
 
     private companion object {
         const val KEY_AI_API_KEY = "ai_api_key"
+        const val KEY_VOICE_API_KEY = "ai_voice_key_v1"
     }
 }
 
@@ -69,7 +80,9 @@ enum class KeySlot(val label: String, val brain: AiBrain? = null, val speech: Sp
     GEMINI("Gemini", brain = AiBrain.GEMINI),
     SPEECH_SERVER("Speech server", speech = SpeechProvider.CUSTOM),
     OPENAI_SPEECH("OpenAI speech", speech = SpeechProvider.OPENAI),
-    ELEVENLABS("ElevenLabs", speech = SpeechProvider.ELEVENLABS);
+    ELEVENLABS("ElevenLabs", speech = SpeechProvider.ELEVENLABS),
+    /** The speech server that reads answers aloud: neither an agent nor speech to text. */
+    VOICE_SERVER("Voice server");
 
     companion object {
         fun of(brain: AiBrain): KeySlot = entries.first { it.brain == brain }

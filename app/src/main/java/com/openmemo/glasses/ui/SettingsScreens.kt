@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.data.AiBrain
+import com.openmemo.glasses.data.AnswerVoice
+import com.openmemo.glasses.ai.SpokenAnswers
 import com.openmemo.glasses.data.KeySlot
 import com.openmemo.glasses.data.AppLanguage
 import com.openmemo.glasses.data.AppSettings
@@ -391,7 +393,7 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     else {
         SectionLabel("Extended features")
         Text(
-            "Text to speech, uploads and proactive messages, through your own AI service (WebSocket). Optional.",
+            "Uploads and proactive messages, through your own AI service (WebSocket). Optional.",
             color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
         )
     }
@@ -444,6 +446,7 @@ private fun AiServiceSettings(app: OpenMemoApp) {
         RowDivider()
         SwitchRow("Allow proactive messages", s.aiAllowProactive) { v -> app.settingsStore.update { it.copy(aiAllowProactive = v) } }
     }
+    if (s.aiBrain != AiBrain.SERVICE) AnswerVoiceSettings(app)
     SectionLabel("Speech to text")
     SpeechProviderSettings(app)
     SectionLabel("Voice commands")
@@ -528,6 +531,96 @@ private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
             }) { Text("Save & test") }
         }
         if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+    }
+}
+
+/**
+ * Who reads an in-app agent's answers aloud: off, the phone's text-to-speech or an OpenAI-compatible speech
+ * server. The AI service makes its own audio, so this is only shown for in-app agents.
+ */
+@Composable
+private fun AnswerVoiceSettings(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    var savedTick by remember { mutableStateOf(0) }
+    var url by remember { mutableStateOf(s.voiceServerUrl) }
+    var model by remember { mutableStateOf(s.voiceServerModel) }
+    var voiceName by remember { mutableStateOf(s.voiceServerVoice) }
+    var key by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val hasKey = remember(savedTick) { app.secretStore.voiceApiKey.isNotEmpty() }
+    val isServer = s.answerVoice == AnswerVoice.SERVER
+    val urlValid = !isServer || url.startsWith("https://") || url.startsWith("http://")
+
+    SectionLabel("Voice")
+    GroupCard {
+        ChoiceRow("Read answers aloud", AnswerVoice.entries, s.answerVoice, label = { it.label }) { v ->
+            app.settingsStore.update { it.copy(answerVoice = v) }
+            result = ""
+        }
+        Text(
+            when (s.answerVoice) {
+                AnswerVoice.OFF -> "Answers only show as text."
+                AnswerVoice.PHONE -> "Android's text-to-speech (Google's, SherpaTTS…). Free and offline."
+                AnswerVoice.SERVER -> "Any server with an OpenAI-compatible /v1/audio/speech: OpenAI, Kokoro… Pick a voice that speaks your answer language."
+            } + if (s.answerVoice != AnswerVoice.OFF && !s.aiPlayVoice) " \"Play voice replies in glasses\" is off." else "",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+        )
+        if (isServer) {
+            OutlinedTextField(
+                value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                label = { Text("Server address (https://…)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (url.isNotEmpty() && !urlValid) Text("Address must start with https://", color = DangerRed, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = model, onValueChange = { model = it.trim() }, singleLine = true,
+                label = { Text("Model") }, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = voiceName, onValueChange = { voiceName = it.trim() }, singleLine = true,
+                label = { Text("Voice") }, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = key, onValueChange = { key = it }, singleLine = true,
+                label = { Text(if (hasKey) "API key (saved, type to replace)" else "API key (if the server needs one)") },
+                visualTransformation = SavedSecretMask(hasKey),
+                modifier = Modifier.fillMaxWidth()
+            )
+            SameKeyAs(app, KeySlot.VOICE_SERVER, savedTick) { savedTick++ }
+        }
+        if (s.answerVoice != AnswerVoice.OFF) {
+            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                Button(enabled = urlValid && !testing && (!isServer || url.isNotBlank()), onClick = {
+                    if (isServer) {
+                        app.settingsStore.update {
+                            it.copy(
+                                voiceServerUrl = url,
+                                voiceServerModel = model.ifEmpty { SpokenAnswers.DEFAULT_MODEL },
+                                voiceServerVoice = voiceName.ifEmpty { SpokenAnswers.DEFAULT_VOICE }
+                            )
+                        }
+                        if (key.isNotBlank()) app.secretStore.voiceApiKey = key
+                        key = ""
+                        savedTick++
+                    }
+                    testing = true
+                    result = "Speaking…"
+                    scope.launch {
+                        val error = app.replyPlayer.testVoice(SpokenAnswers.sample(app.settingsStore.settings.value.aiAnswerLanguage))
+                        result = if (error == null) "✓ Spoken" else "✗ $error"
+                        testing = false
+                    }
+                }) { Text(if (isServer) "Save & test" else "Test") }
+            }
+            if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
     }
 }
 

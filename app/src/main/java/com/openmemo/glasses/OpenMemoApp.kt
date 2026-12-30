@@ -59,6 +59,7 @@ class OpenMemoApp : Application() {
         private set
     lateinit var assistant: AssistantController
     lateinit var directAi: com.openmemo.glasses.ai.DirectAi
+    lateinit var replyPlayer: ReplyPlayer
         private set
 
     override fun onCreate() {
@@ -103,9 +104,10 @@ class OpenMemoApp : Application() {
             commandClassifier.warmUpInBackground()
         }
         directAi = com.openmemo.glasses.ai.DirectAi(settingsStore, secretStore)
+        replyPlayer = ReplyPlayer(this, settingsStore, transport, com.openmemo.glasses.ai.SpokenAnswers(this, settingsStore, secretStore))
         assistant = AssistantController(
             settingsStore, transport, voiceAi, aiClient, directAi, aiInbox,
-            ReplyPlayer(this, settingsStore, transport), recordings, uploads, commandClassifier, transcriptions
+            replyPlayer, recordings, uploads, commandClassifier, transcriptions
         )
         aiClient.restart()
         Plugins.all.forEach { it.start(this) }

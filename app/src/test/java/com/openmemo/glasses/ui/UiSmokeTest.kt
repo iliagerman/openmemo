@@ -18,6 +18,7 @@ import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.data.AiBrain
+import com.openmemo.glasses.data.AnswerVoice
 import com.openmemo.glasses.data.CommandMatcher
 import com.openmemo.glasses.data.SpeechProvider
 import com.openmemo.glasses.data.SettingsStore
@@ -178,7 +179,7 @@ class UiSmokeTest {
         shows("Thinking")
         // The WebSocket service stays available for uploads.
         shows("EXTENDED FEATURES")
-        shows("Text to speech, uploads and proactive messages")
+        shows("Uploads and proactive messages")
         snapshot("settings-agent-openai")
     }
 
@@ -235,5 +236,36 @@ class UiSmokeTest {
         assertEquals("large-v3-turbo", app.settingsStore.settings.value.speechCustomModel)
         assertEquals("large-v3-turbo", SettingsStore(app).settings.value.speechCustomModel)
         snapshot("settings-speech-custom-model")
+    }
+
+    @Test
+    fun answersCanBeReadAloudByASpeechServer() {
+        app.settingsStore.update { it.copy(aiBrain = AiBrain.OPENAI) }
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Read answers aloud").performScrollTo().performClick()
+        compose.onNodeWithText("Speech server").performClick()
+        compose.waitForIdle()
+        assertEquals(AnswerVoice.SERVER, app.settingsStore.settings.value.answerVoice)
+        compose.onNodeWithText("Server address (https://…)").performScrollTo().performTextInput("https://tts.example")
+        compose.onNodeWithText("alloy").performScrollTo().performTextReplacement("af_heart")
+        snapshot("settings-agent-voice-server")
+        compose.onAllNodesWithText("Save & test")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        val saved = SettingsStore(app).settings.value
+        assertEquals("https://tts.example", saved.voiceServerUrl)
+        assertEquals("af_heart", saved.voiceServerVoice)
+        assertEquals("tts-1", saved.voiceServerModel)
+    }
+
+    @Test
+    fun theAiServiceMakesItsOwnVoice() {
+        launch()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Read answers aloud").fetchSemanticsNodes().size)
     }
 }

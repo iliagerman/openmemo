@@ -240,9 +240,21 @@ first load takes up to about 20 s). The matching threshold was tuned on the phon
 
 The last three are asked straight from the phone. Only the question and the last six questions and answers
 (forgotten after 30 minutes without a question) are sent, and only to the chosen provider. Keys are stored
-encrypted. **Save & test** asks the agent for a short hello and shows the result. Answers are text on the
-lens; voice replies, proactive messages and recording uploads need the AI service, which can stay set up
-alongside an in-app agent.
+encrypted. **Save & test** asks the agent for a short hello and shows the result. Proactive messages and
+recording uploads need the AI service, which can stay set up alongside an in-app agent.
+
+**Settings → Agent Settings → Voice → Read answers aloud** speaks the in-app agents' answers through the
+glasses' speakers (the phone's media output), in the answer language (Settings → System Language):
+
+| Choice | What it needs |
+|---|---|
+| **Off** | Nothing. Answers are text on the lens. The default. |
+| **Phone voice** | Android's text-to-speech with any engine (Google's, SherpaTTS…) and a voice for the answer language. Free and offline. |
+| **Speech server** | The address of any OpenAI-compatible `/v1/audio/speech` server (OpenAI, Kokoro…), a model, a voice and, if the server checks one, a Bearer key. Pick a voice that speaks the answer language. |
+
+**Play voice replies in glasses** turns it off without losing the choice. A long-press or a new question
+stops an answer that is still being spoken. If the voice fails, the answer still shows and the AI tab says
+why. **Test** speaks a short sentence with the chosen voice.
 
 ### Your own AI service
 
