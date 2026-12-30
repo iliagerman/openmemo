@@ -259,7 +259,8 @@ object MemoProtocol {
 
     /**
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
-     *   TLV[0]: INT8 (10 = calendar events, 11 = calendar empty/upcoming flag)
+     *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
+     *           "No schedule for the coming week". Events sent as 10 don't show on firmware 1.0.4.127.
      *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": startEpochSec, "c": "HH:mm-HH:mm | location"}
      */
     fun pushCalendarEvents(events: List<CalendarEventPayload>): DataPackage {
@@ -272,7 +273,7 @@ object MemoProtocol {
                 put("c", ev.subtitle)
             })
         }
-        val slotType = if (events.isEmpty()) 11 else 10
+        val slotType = DashboardCard.CALENDAR.id
         return DataPackage(
             SVC_DASHBOARD,
             0x08,
