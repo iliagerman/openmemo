@@ -233,7 +233,10 @@ data class AppSettings(
     val autoBrightness: Boolean = false,
     val screenHeight: Int = 4,
     val screenDistance: Int = 2,
-    val screenOnTimeSec: Int = 10
+    val screenOnTimeSec: Int = 10,
+
+    /** How far a head turn picks a Quick Launch slot, 1 (low) to 5 (high), as the official app counts. */
+    val headSensitivity: Int = 4
 ) {
     companion object {
         /** Speech in more than one language: recognise whichever the user speaks. */
@@ -418,7 +421,8 @@ class SettingsStore(context: Context) {
             autoBrightness = prefs.getBoolean("auto_brightness_v1", d.autoBrightness),
             screenHeight = prefs.getInt("screen_height_v1", d.screenHeight),
             screenDistance = prefs.getInt("screen_distance_v1", d.screenDistance),
-            screenOnTimeSec = prefs.getInt("screen_on_time_v1", d.screenOnTimeSec)
+            screenOnTimeSec = prefs.getInt("screen_on_time_v1", d.screenOnTimeSec),
+            headSensitivity = prefs.getInt("head_sens_v1", d.headSensitivity)
         )
     }
 
@@ -507,6 +511,7 @@ class SettingsStore(context: Context) {
             putInt("screen_height_v1", s.screenHeight)
             putInt("screen_distance_v1", s.screenDistance)
             putInt("screen_on_time_v1", s.screenOnTimeSec)
+            putInt("head_sens_v1", s.headSensitivity)
             apply()
         }
     }

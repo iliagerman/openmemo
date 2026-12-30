@@ -40,6 +40,7 @@ internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = tru
         screenHeight = field("pos", "screenHeight", 0..8) ?: screenHeight,
         screenDistance = field("dist", "screenDistance", 0..8) ?: screenDistance,
         screenOnTimeSec = field("light_ut", "screenOnTime", 5..20) ?: screenOnTimeSec,
-        autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness
+        autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness,
+        headSensitivity = (obj.opt("head_sens") as? Int)?.takeIf { stock && it in 0..4 }?.let { it + 1 } ?: headSensitivity
     )
 }

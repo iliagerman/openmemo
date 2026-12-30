@@ -92,6 +92,12 @@ object MemoProtocol {
     fun setMenuLanguage(index: Int) =
         DataPackage(SVC_SYSTEM, 0x08, listOf(TlvField.int8(index.coerceIn(0, FirmwareLanguages.LIST.lastIndex))))
 
+    /**
+     * Head movement sensitivity for Quick Launch, [level] 1 (low) to 5 (high) as the official app shows it; the
+     * glasses take 0..4 (0x01 / 0x6B) and report it back as `head_sens`. **HCI capture** of the official app.
+     */
+    fun setHeadSensitivity(level: Int) = DataPackage(SVC_SYSTEM, 0x6B, listOf(TlvField.int8(level.coerceIn(1, 5) - 1)))
+
     /** Seconds the screen stays on, 5..20 (0x01 / 0x16). */
     fun setScreenOnTime(seconds: Int) = DataPackage(SVC_SYSTEM, 0x16, listOf(TlvField.int8(seconds.coerceIn(5, 20))))
 

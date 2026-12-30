@@ -61,6 +61,19 @@ class NativeSettingsTests {
         assertEquals(expected, before.withDisplayStatus(JSONObject("""{"screenHeight":2,"screenDistance":3,"brightness":5,"autoBrightness":1,"screenOnTime":15}""")))
     }
 
+    @Test fun headSensitivityTravelsAsTheGlassesCountIt_andReadsBack() {
+        // The official app's 4 went out as 3 and came back as head_sens 3 (HCI capture, firmware 1.0.4.127).
+        assertEquals(listOf(0x01, 0x6B, 3), MemoProtocol.setHeadSensitivity(4).let { listOf(it.serviceId, it.commandId, it.bodyFields.single().asUint8()) })
+        assertEquals(0, MemoProtocol.setHeadSensitivity(0).bodyFields.single().asUint8())
+        assertEquals(4, MemoProtocol.setHeadSensitivity(9).bodyFields.single().asUint8())
+        assertEquals(4, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject("""{"head_sens":3}""")).headSensitivity)
+        for (bad in listOf("""{"head_sens":5}""", """{"head_sens":-1}""", """{"head_sens":"3"}""", "{}")) {
+            assertEquals(bad, 2, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject(bad)).headSensitivity)
+        }
+        // Only the stock settings reply carries it.
+        assertEquals(2, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject("""{"head_sens":3}"""), stock = false).headSensitivity)
+    }
+
     @Test fun changingOneSlotPreservesOtherReportedIdsAndRequiresReadback() = runBlocking {
         suspend fun apply(reply: DataPackage?, readback: DataPackage?): Pair<List<DataPackage>, String> {
             val requests = mutableListOf<DataPackage>()

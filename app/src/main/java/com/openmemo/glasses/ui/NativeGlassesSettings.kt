@@ -68,6 +68,7 @@ internal fun QuickMenuSettings(app: OpenMemoApp, link: GlassesStatus) {
                 }
             }
         } else Text("No slots read from these glasses yet.", color = TextMuted, fontSize = 13.sp)
+        HeadSensitivity(app)
         TextButton(enabled = !busy && link.state == ConnectionState.CONNECTED, onClick = {
             busy = true
             result = "Reading…"
@@ -120,6 +121,20 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
         }) { Text("Apply to glasses") }
         if (!connected || result.isNotEmpty()) Text(if (connected) result else "Connect to apply this draft.", color = TextMuted, fontSize = 12.sp)
     }
+}
+
+/** How far a head turn picks a slot. Sent as the slider moves, like the display sliders. */
+@Composable
+private fun HeadSensitivity(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    val control = remember { DeviceDisplayControl(app, scope) }
+    RowDivider()
+    SliderRow("Head movement sensitivity", s.headSensitivity, 1..5) { v ->
+        app.settingsStore.update { it.copy(headSensitivity = v) }
+        control.send(MemoProtocol.setHeadSensitivity(v))
+    }
+    Text("1 needs a wide turn, 5 a slight one.", color = TextMuted, fontSize = 12.sp)
 }
 
 /** Status area: the clock and date at the side of the glasses' Home screen. */

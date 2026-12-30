@@ -73,6 +73,7 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x33` | Int8 0/1 | Wake on head-up |
 | `0x34` | Int (glasses → phone) | A shortcuts-panel slot was picked; value = shortcut id |
 | `0x37` | JSON `[left,middle,right]` | Shortcuts panel slots (shortcut ids) **verified (ACK)** |
+| `0x6B` | Int8 0..4 | Quick Launch head movement sensitivity; the official app shows it as 1..5. Read back as `head_sens`. **HCI capture** on 1.0.4.127 |
 | `0x65` / `0x66` | – / chunks | Request a screenshot of the lens framebuffer / LZ4 banded reply **verified** |
 | `0x7B` | – / Int8 1 | Heartbeat; with Int8 1 enables the long-recording heartbeat **ACK verified** |
 

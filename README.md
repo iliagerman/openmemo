@@ -381,7 +381,8 @@ The current line always sits in the glasses' fixed focus box.
 ### Glasses settings
 
 The **Device** tab holds what the glasses show, as the official app's Device tab does:
-- **Quick Launch:** the shortcuts panel (turn your head left, keep it centered or turn it right). OpenMemo reads the
+- **Quick Launch:** the shortcuts panel (turn your head left, keep it centered or turn it right) and how far a head
+  turn has to go (head movement sensitivity). OpenMemo reads the
   three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the
   other two. Reconnecting does not overwrite the menu.
 - **Status area:** the clock style.
