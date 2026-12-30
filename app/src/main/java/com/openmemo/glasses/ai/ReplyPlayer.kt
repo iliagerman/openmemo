@@ -258,6 +258,15 @@ class ReplyPlayer(
     /** Stops the answer or voice reply being heard right now (a new question, a long-press). */
     fun stopSpeaking() = stopCurrentAudio()
 
+    /**
+     * The glasses closed the answer view themselves (a long-press on it). The voice keeps going, so the answer can
+     * be heard while the glasses are used for something else; the next answer opens the view again.
+     */
+    fun onAnswerViewClosed() {
+        closeDisplayJob?.cancel()
+        pageOpen = false
+    }
+
     private suspend fun playFile(file: File): Boolean {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->

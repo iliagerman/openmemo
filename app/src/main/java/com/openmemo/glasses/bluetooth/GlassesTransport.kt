@@ -77,6 +77,11 @@ data class GlassesStatus(
 
 sealed class GlassesEvent {
     data class KwsTriggered(val rawPackage: DataPackage) : GlassesEvent()
+    /**
+     * 0x01/0x1D: a temple gesture the glasses handled themselves. [code] 5 was seen for a long-press in the
+     * teleprompter view (where AI answers are shown), which closes it; no 0x0C/0x20 is sent for that press.
+     */
+    data class TempleGesture(val code: Int) : GlassesEvent()
     data class ShortcutPressed(val shortcutId: Int) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
     /** 0x01/0x3C: the glasses' long recording ("Memo Memory") is actually running or not. */
@@ -611,6 +616,7 @@ class GlassesTransport(
                             }
                         }
                     }
+                    0x1D -> _events.tryEmit(GlassesEvent.TempleGesture(pkg.bodyFields.firstOrNull()?.asUint8() ?: -1))
                     0x30 -> _events.tryEmit(GlassesEvent.PhoneCall(pkg.bodyFields.firstOrNull()?.asUint8() ?: 0))
                     0x2D -> _events.tryEmit(GlassesEvent.WearState((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
                     0x3C -> _events.tryEmit(GlassesEvent.LongRecordingStatus((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
