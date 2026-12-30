@@ -114,12 +114,12 @@ tested on a Pixel 9a with Android 16.
 
 | Where | What |
 |---|---|
-| **Home** | Glasses status, battery, AI service status, the active recording, big buttons (My day, Teleprompter, Apps, Recordings) |
+| **Home** | Glasses status, battery, AI service status, the active recording, big buttons (My day, Teleprompter, More, Recordings) |
 | **On the glasses** | Long-press the temple to talk (commands or the AI); shortcuts panel with your 3 actions |
 | **AI** | History of questions and answers; ask from the glasses |
 | **Record** | Meetings and all-day recording |
 | **Prompter** | Scripts for the teleprompter |
-| **Apps** | News, Maps, Spotify, your plugins and web mini-apps |
+| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Spotify, your plugins), and your web mini-apps. **Settings → App layout** picks the bar's four apps |
 | **Settings** | Glasses, System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
 
 ### Language
@@ -210,7 +210,7 @@ first load takes up to about 20 s). The matching threshold was tuned on the phon
 
 ### News on the dashboard
 
-**Apps → News** controls the news card on the glasses' dashboard.
+**More → News** controls the news card on the glasses' dashboard.
 
 - **Sources:** switch sources on or off by group (★ = on by default):
 
@@ -374,8 +374,8 @@ The current line always sits in the glasses' fixed focus box.
 
 - **Maps:** start directions in Google Maps. Each turn shows on the glasses' navigation screen with
   distance, road and arrival time. Needs notification access. Closed the navigation screen on the glasses?
-  Tap **Show on glasses** in Apps → Maps, or long-press the temple and say "show navigation".
-- **Spotify:** Apps → Spotify shows the song with ⏮ ⏯ ⏭. New songs pop up on the glasses (switchable),
+  Tap **Show on glasses** in More → Maps, or long-press the temple and say "show navigation".
+- **Spotify:** More → Spotify shows the song with ⏮ ⏯ ⏭. New songs pop up on the glasses (switchable),
   and the voice commands and shortcuts panel control playback.
 
 ### Glasses settings
@@ -396,7 +396,7 @@ Settings → Glasses:
 
 ## Apps (plugins)
 
-Every app under the **Apps** tab is a plugin folder. Gradle finds the folders, compiles them and lists
+Every plugin is a folder, shown on **More** or in the bottom bar. Gradle finds the folders, compiles them and lists
 them automatically.
 
 | Folder | In git | In which build |
@@ -409,7 +409,7 @@ A plugin is a folder with `plugin.properties` (`class=...`) and a Kotlin `object
 voice. Full guide and template: **[docs/PLUGINS.md](docs/PLUGINS.md)**. The Spotify and News plugins are
 small examples to copy.
 
-**Web mini-apps** don't need a build: open **Apps → My web apps** and paste HTML/JS. The page can call
+**Web mini-apps** don't need a build: open **More → My web apps** and paste HTML/JS. The page can call
 `window.MemoGlasses.showText(text, title)` to put text on the glasses.
 
 ## Build from source

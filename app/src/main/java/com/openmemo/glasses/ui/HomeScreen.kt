@@ -86,7 +86,7 @@ fun HomeScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
                 Tile("Teleprompter", "Follows your voice", Icons.Default.Subtitles, Modifier.weight(1f)) { onOpenTab(AppTab.PROMPTER) }
             }
             Row(Modifier.entrance(5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Apps", "Maps, news and more", Icons.Default.Apps, Modifier.weight(1f)) { onOpenTab(AppTab.APPS) }
+                Tile("More", "Maps, news and more", Icons.Default.Apps, Modifier.weight(1f)) { onOpenTab(AppTab.MORE) }
                 Tile("Recordings", "Days and meetings", Icons.Default.FiberManualRecord, Modifier.weight(1f)) { onOpenTab(AppTab.RECORD) }
             }
             Spacer(Modifier.height(12.dp))

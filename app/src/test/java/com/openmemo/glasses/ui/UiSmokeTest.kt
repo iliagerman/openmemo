@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +19,8 @@ import androidx.security.crypto.MasterKey
 import androidx.test.core.app.ApplicationProvider
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.data.AiBrain
+import com.openmemo.glasses.data.AppTab
+import com.openmemo.glasses.data.BarLayout
 import com.openmemo.glasses.data.AnswerVoice
 import com.openmemo.glasses.data.CommandMatcher
 import com.openmemo.glasses.data.SpeechProvider
@@ -111,7 +114,7 @@ class UiSmokeTest {
         launch()
         settle()
         snapshot("home")
-        listOf("My day", "AI", "Record", "Prompter", "Home").forEach { label ->
+        listOf("My day", "AI", "Record", "Prompter", "More", "Home").forEach { label ->
             open(label)
             snapshot("tab-" + label.lowercase().replace(' ', '-'))
         }
@@ -267,5 +270,53 @@ class UiSmokeTest {
         compose.onNodeWithText("Agent Settings").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(0, compose.onAllNodesWithText("Read answers aloud").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun moreHasEveryAppNotInTheBar_andBackReturnsToIt() {
+        compose.mainClock.autoAdvance = false
+        launch()
+        settle()
+        open("More")
+        listOf("Notifications", "Maps", "News", "Spotify").forEach(::shows)
+        // The bar's apps aren't repeated on More.
+        assertEquals(1, compose.onAllNodesWithText("Prompter").fetchSemanticsNodes().size)
+        snapshot("more")
+        compose.onNodeWithText("Maps").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Back").assertExists()
+        back()
+        settle()
+        shows("Notifications")
+    }
+
+    @Test
+    fun aPluginInTheBarOpensWithoutBack_andLeavesMore() {
+        app.settingsStore.update { it.copy(barApps = listOf("DAY", BarLayout.pluginId("Maps"))) }
+        compose.mainClock.autoAdvance = false
+        launch()
+        settle()
+        open("Maps")
+        assertEquals(0, compose.onAllNodesWithContentDescription("Back").fetchSemanticsNodes().size)
+        open("More")
+        listOf("AI", "Record", "Prompter").forEach(::shows)
+        assertEquals(1, compose.onAllNodesWithText("Maps").fetchSemanticsNodes().size)
+        app.settingsStore.update { it.copy(barApps = BarLayout.DEFAULT) }
+    }
+
+    @Test
+    fun theOldTabListAndAppsStartPageCarryOver() {
+        app.getSharedPreferences("openmemo_settings_v1", Context.MODE_PRIVATE).edit()
+            .putString("tabs_v1", "HOME,AI,NOTIFICATIONS,APPS").putBoolean("tab_day_offered", true)
+            .putString("start_tab_v1", "APPS").commit()
+        val store = SettingsStore(app)
+        val loaded = store.settings.value
+        assertEquals(listOf("AI", "NOTIFICATIONS"), loaded.barApps)
+        assertEquals(AppTab.MORE, loaded.startTab)
+        // Saved back under the same keys, in the same format, so an older build reads it too.
+        store.update { it.copy(barApps = listOf("AI", BarLayout.pluginId("Maps"))) }
+        val prefs = app.getSharedPreferences("openmemo_settings_v1", Context.MODE_PRIVATE)
+        assertEquals("HOME,AI,plugin:Maps,APPS", prefs.getString("tabs_v1", null))
+        assertEquals("APPS", prefs.getString("start_tab_v1", null))
     }
 }

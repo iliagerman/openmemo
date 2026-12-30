@@ -86,15 +86,18 @@ enum class LongPressAction(val label: String) {
     NEXT_PAGE("Next page (Prompter)")
 }
 
-/** Bottom-bar tabs. HOME is always shown; Settings is reached from Home. */
+/**
+ * The app's own pages. HOME and MORE always sit at the ends of the bottom bar; the others move between the
+ * bar and More (see [BarLayout]). Settings is reached from every page's header.
+ */
 enum class AppTab(val label: String) {
     HOME("Home"),
     DAY("My day"),
     AI("AI"),
     RECORD("Record"),
     PROMPTER("Prompter"),
-    APPS("Apps"),
-    NOTIFICATIONS("Notifications")
+    NOTIFICATIONS("Notifications"),
+    MORE("More")
 }
 
 data class TeleprompterScript(
@@ -177,7 +180,8 @@ data class AppSettings(
     val recorderUseBluetoothMic: Boolean = true,
 
     // App layout
-    val tabs: List<AppTab> = listOf(AppTab.HOME, AppTab.DAY, AppTab.AI, AppTab.RECORD, AppTab.PROMPTER, AppTab.APPS),
+    /** The apps between Home and More in the bottom bar, by [BarLayout] id. */
+    val barApps: List<String> = BarLayout.DEFAULT,
     val startTab: AppTab = AppTab.HOME,
 
     // Who answers (Settings → Agent Settings). The in-app agents' keys live in SecretStore, not here.
@@ -381,12 +385,12 @@ class SettingsStore(context: Context) {
                 .mapNotNull { n -> com.openmemo.glasses.ai.VoiceCommand.entries.firstOrNull { it.name == n } }.toSet(),
             recorderChunkMinutes = prefs.getInt("rec_chunk_min", d.recorderChunkMinutes),
             recorderUseBluetoothMic = prefs.getBoolean("rec_bt_mic", d.recorderUseBluetoothMic),
-            tabs = prefs.getString("tabs_v1", null)?.let { raw ->
-                val saved = raw.split(",").mapNotNull { n -> AppTab.entries.firstOrNull { it.name == n.replace("GUITAR", "APPS") } }
-                // My day came later: show it once next to Home; afterwards the user's choice stands.
-                if (AppTab.DAY !in saved && !prefs.getBoolean("tab_day_offered", false)) listOf(AppTab.HOME, AppTab.DAY) + (saved - AppTab.HOME) else saved
-            } ?: d.tabs,
-            startTab = AppTab.entries.firstOrNull { it.name == prefs.getString("start_tab_v1", null) } ?: d.startTab,
+            barApps = prefs.getString("tabs_v1", null)
+                ?.let { BarLayout.fromSaved(it, dayOffered = prefs.getBoolean("tab_day_offered", false)) }
+                ?: d.barApps,
+            startTab = prefs.getString("start_tab_v1", null)
+                ?.let { n -> if (n == BarLayout.SAVED_MORE) AppTab.MORE else AppTab.entries.firstOrNull { it.name == n } }
+                ?: d.startTab,
             // The first three keys are the ones Alebuen's builds use, so a phone moving over keeps its choice.
             aiBrain = AiBrain.entries.firstOrNull { it.name == prefs.getString("ai_brain_v1", null) } ?: d.aiBrain,
             claudeModel = prefs.getString("ai_claude_model_v1", d.claudeModel) ?: d.claudeModel,
@@ -473,9 +477,9 @@ class SettingsStore(context: Context) {
             putStringSet("cmd_disabled", s.disabledVoiceCommands.map { it.name }.toSet())
             putInt("rec_chunk_min", s.recorderChunkMinutes)
             putBoolean("rec_bt_mic", s.recorderUseBluetoothMic)
-            putString("tabs_v1", s.tabs.joinToString(",") { it.name })
+            putString("tabs_v1", BarLayout.toSaved(s.barApps))
             putBoolean("tab_day_offered", true)
-            putString("start_tab_v1", s.startTab.name)
+            putString("start_tab_v1", if (s.startTab == AppTab.MORE) BarLayout.SAVED_MORE else s.startTab.name)
             putString("ai_brain_v1", s.aiBrain.name)
             putString("ai_claude_model_v1", s.claudeModel)
             putString("ai_gemini_model_v1", s.geminiModel)

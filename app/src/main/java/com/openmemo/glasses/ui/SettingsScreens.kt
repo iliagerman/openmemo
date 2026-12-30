@@ -66,6 +66,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import com.openmemo.glasses.data.AppTab
+import com.openmemo.glasses.data.BarLayout
+import com.openmemo.glasses.data.withBar
 import androidx.compose.runtime.key
 import com.openmemo.glasses.data.LongPressAction
 import com.openmemo.glasses.protocol.DataPackage
@@ -1035,42 +1037,43 @@ private fun WhisperModelsScreen(app: OpenMemoApp) {
 @Composable
 private fun AppLayoutSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
+    val startChoices = listOf(AppTab.HOME) + s.barApps.mapNotNull { id -> BarLayout.MOVABLE_TABS.firstOrNull { it.name == id } } + AppTab.MORE
     GroupCard {
-        ChoiceRow("Start page", s.tabs, s.startTab, label = { it.label }, subtitle = "Opens when you launch the app") { v ->
+        ChoiceRow("Start page", startChoices, s.startTab, label = { it.label }, subtitle = "Opens when you launch the app") { v ->
             app.settingsStore.update { it.copy(startTab = v) }
         }
     }
-    SectionLabel("Bottom bar (up to 6)")
+    SectionLabel("Bottom bar (up to ${BarLayout.MAX_APPS} between Home and More)")
     GroupCard {
-        val ordered = s.tabs + AppTab.entries.filter { it !in s.tabs }
-        ordered.forEachIndexed { i, tab ->
+        val apps = movableApps()
+        val ordered = s.barApps.mapNotNull { id -> apps.firstOrNull { it.id == id } } + apps.filter { it.id !in s.barApps }
+        ordered.forEachIndexed { i, a ->
             if (i > 0) RowDivider()
-            TabLayoutRow(app, tab, s.tabs)
+            BarLayoutRow(app, a, s.barApps)
         }
     }
+    Text(
+        "Apps not in the bar are on More.",
+        color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+    )
 }
 
 @Composable
-private fun TabLayoutRow(app: OpenMemoApp, tab: AppTab, tabs: List<AppTab>) {
-    val shown = tab in tabs
-    val index = tabs.indexOf(tab)
-    fun save(newTabs: List<AppTab>) = app.settingsStore.update { cur ->
-        cur.copy(tabs = newTabs, startTab = if (cur.startTab in newTabs) cur.startTab else AppTab.HOME)
-    }
-    SettingRow(tab.label, if (tab == AppTab.HOME) "Always shown" else null) {
-        if (shown && index > 1) IconButton(onClick = { save(tabs.toMutableList().apply { add(index - 1, removeAt(index)) }) }) {
+private fun BarLayoutRow(app: OpenMemoApp, item: BarApp, bar: List<String>) {
+    val index = bar.indexOf(item.id)
+    fun save(newBar: List<String>) = app.settingsStore.update { it.withBar(newBar) }
+    SettingRow(item.label, item.plugin?.subtitle, icon = item.icon) {
+        if (index > 0) IconButton(onClick = { save(BarLayout.move(bar, item.id, -1)) }) {
             Icon(Icons.Default.ArrowUpward, "Move up", tint = TextMuted)
         }
-        if (shown && index in 1 until tabs.lastIndex) IconButton(onClick = { save(tabs.toMutableList().apply { add(index + 1, removeAt(index)) }) }) {
+        if (index in 0 until bar.lastIndex) IconButton(onClick = { save(BarLayout.move(bar, item.id, 1)) }) {
             Icon(Icons.Default.ArrowDownward, "Move down", tint = TextMuted)
         }
-        if (tab != AppTab.HOME) {
-            Switch(
-                checked = shown,
-                enabled = shown || tabs.size < 6,
-                onCheckedChange = { on -> save(if (on) tabs + tab else tabs - tab) }
-            )
-        }
+        Switch(
+            checked = index >= 0,
+            enabled = index >= 0 || bar.size < BarLayout.MAX_APPS,
+            onCheckedChange = { on -> save(if (on) BarLayout.add(bar, item.id) else BarLayout.remove(bar, item.id)) }
+        )
     }
 }
 
