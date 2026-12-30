@@ -80,8 +80,10 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x65` / `0x66` | – / chunks | Request a screenshot of the lens framebuffer / LZ4 banded reply **verified** |
 | `0x7B` | – / Int8 1 | Heartbeat; with Int8 1 enables the long-recording heartbeat **ACK verified** |
 
-Shortcut ids: 0 Ask AI, 1 Recorder, 2 Teleprompter, 3 Translate, 4 Play/pause, 5 Previous, 6 Next,
-7 Volume up, 8 Volume down, 9 Mute, 12 Brightness up, 13 Brightness down, 20 Pomodoro.
+Shortcut ids, as the official app names them on 1.0.4.127 (**HCI capture** of its whole Quick Launch list): 0 Captions,
+1 Recorder, 2 Teleprompter, 3 Translator, 4 Play/Pause, 5 Previous Track, 6 Next Track, 7 Volume+, 8 Volume−,
+9 Mute Toggle, 10 Sound Toggle, 12 Brightness+, 13 Brightness−, 14 Shut Down, 15 Restart, 18 Memo Memory, 20 Pomodoro.
+There is no "Ask AI" id: OpenMemo answers a picked 0 by asking the AI.
 
 ### Dashboard (`0x02`)
 
@@ -92,7 +94,7 @@ Shortcut ids: 0 Ask AI, 1 Recorder, 2 Teleprompter, 3 Translate, 4 Play/pause, 5
 | `0x08` | Int8 slot + JSON `[{"id","ti","ts","c"}]` | Calendar events (≤ 15); slot 2 + `[]` clears notifications **verified** |
 | `0x08` | Int8 `6` + JSON `[{"c","id","src","t"}]` + Int8 `1` | News card: headline, positive id, source, time; the official app sends ≤ 3 **ACK verified** |
 
-The editor offers Notifications (2), Calendar (11), Stocks (4), News (6), Idea Notes (8), Media/lyrics (12) and To-Do (9). The firmware draws 10 and 11 alike as the calendar card; the official app sends 11 on 1.0.4.127 (**HCI capture**), and so does OpenMemo. Example: `11`, `[]`, `[6,11,4,2]` selects Calendar with News first. Card 14 (`cstyle_shortcut`) after the cards is the function menu's entry; the official app's "Show function menu entry" adds or drops it, and it doesn't count toward the four cards (**HCI capture** on 1.0.4.127). OpenMemo keeps a phone draft because `01/06` does **not** report the dashboard list. It never sends this draft on reconnect. A dashboard ACK confirms receipt only. Quick Menu readback confirms the three reported IDs, not that every ID resolves to a native action.
+The editor offers Notifications (2), Calendar (11), Stocks (4), News (6), Idea Notes (8), Media/lyrics (12) and To-Do (9). The firmware draws 10 and 11 alike as the calendar card; the official app sends 11 on 1.0.4.127 (**HCI capture**), and so does OpenMemo. Example: `11`, `[]`, `[6,11,4,2]` selects Calendar with News first. Card 14 (`cstyle_shortcut`) after the cards is the function menu's entry; the official app's "Show function menu entry" adds or drops it, and it doesn't count toward the four cards (**HCI capture** on 1.0.4.127). `01/06` does **not** report the dashboard list, so OpenMemo keeps its own copy and sends it whole on each change, as the official app does; it doesn't send it on reconnect. A dashboard ACK confirms receipt only. Quick Menu readback confirms the three reported IDs, not that every ID resolves to a native action.
 
 The Android unit tests share a packet and stock status fixture with an optional offline check. With the local 1.0.4.83 inspection folder and its `music-profile` Unicorn scripts, run `python tools/verify-native-settings.py /path/to/inspection-1.0.4.83` from the project root. This runs the packet through the original settings handlers and compares the launcher's restored order and selection. It does not use a Bluetooth radio.
 

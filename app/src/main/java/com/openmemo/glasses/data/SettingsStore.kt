@@ -16,22 +16,32 @@ import org.json.JSONObject
  * Only the ones OpenMemo acts on are listed.
  */
 enum class GlassesShortcut(val id: Int, val label: String) {
-    ASK_AI(0, "Ask AI"),
-    RECORD_MEETING(1, "Record meeting"),
-    PLAY_PAUSE(4, "Play / pause"),
+    // The glasses show 0 as Captions; OpenMemo answers it by asking the AI.
+    ASK_AI(0, "Captions (OpenMemo asks the AI)"),
+    RECORD_MEETING(1, "Recorder"),
+    PLAY_PAUSE(4, "Play/Pause"),
     PREVIOUS(5, "Previous track"),
     NEXT(6, "Next track"),
     VOLUME_UP(7, "Volume up"),
     VOLUME_DOWN(8, "Volume down"),
-    MUTE(9, "Mute"),
+    MUTE(9, "Mute toggle"),
     BRIGHTNESS_UP(12, "Brightness up"),
     BRIGHTNESS_DOWN(13, "Brightness down");
 
     companion object {
         fun byId(id: Int) = entries.firstOrNull { it.id == id }
+
+        /**
+         * What the glasses show for slot [id], in the official app's words (HCI capture of its Quick Launch list on
+         * firmware 1.0.4.127). The ones not in [entries] OpenMemo doesn't handle when they're picked.
+         */
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
             2 -> "Teleprompter"
-            3 -> "Translate"
+            3 -> "Translator"
+            10 -> "Sound toggle"
+            14 -> "Shut down"
+            15 -> "Restart"
+            18 -> "Memo Memory"
             20 -> "Pomodoro"
             else -> "Glasses action $id"
         }
