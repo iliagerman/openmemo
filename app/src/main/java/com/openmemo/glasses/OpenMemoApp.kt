@@ -58,6 +58,8 @@ class OpenMemoApp : Application() {
     lateinit var commandClassifier: com.openmemo.glasses.ai.GemmaCommandClassifier
         private set
     lateinit var assistant: AssistantController
+    lateinit var directAi: com.openmemo.glasses.ai.DirectAi
+    lateinit var replyPlayer: ReplyPlayer
         private set
 
     override fun onCreate() {
@@ -101,9 +103,11 @@ class OpenMemoApp : Application() {
         if (settingsStore.settings.value.commandMatcher == com.openmemo.glasses.data.CommandMatcher.GEMMA && commandClassifier.isInstalled()) {
             commandClassifier.warmUpInBackground()
         }
+        directAi = com.openmemo.glasses.ai.DirectAi(settingsStore, secretStore)
+        replyPlayer = ReplyPlayer(this, settingsStore, transport, com.openmemo.glasses.ai.SpokenAnswers(this, settingsStore, secretStore))
         assistant = AssistantController(
-            settingsStore, transport, voiceAi, aiClient, aiInbox,
-            ReplyPlayer(this, settingsStore, transport), recordings, uploads, commandClassifier, transcriptions
+            settingsStore, transport, voiceAi, aiClient, directAi, aiInbox,
+            replyPlayer, recordings, uploads, commandClassifier, transcriptions
         )
         aiClient.restart()
         Plugins.all.forEach { it.start(this) }
