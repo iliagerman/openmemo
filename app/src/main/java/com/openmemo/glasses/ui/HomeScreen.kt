@@ -2,21 +2,15 @@ package com.openmemo.glasses.ui
 
 import androidx.compose.material.icons.filled.Warning
 import com.openmemo.glasses.ai.CommandModelState
+import com.openmemo.glasses.data.AiBrain
 import com.openmemo.glasses.data.CommandMatcher
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Today
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,17 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,14 +68,6 @@ fun HomeScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
             ActiveRecordingCard(app, Modifier.entrance(1), onClick = { onOpenTab(AppTab.RECORD) })
             Box(Modifier.entrance(2)) { AiServiceCard(app, onClick = { onOpenTab(AppTab.AI) }) }
             Box(Modifier.entrance(3)) { HandsFreeCard(app) }
-            Row(Modifier.entrance(4), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("My day", "Timeline and notes", Icons.Default.Today, Modifier.weight(1f)) { onOpenTab(AppTab.DAY) }
-                Tile("Teleprompter", "Follows your voice", Icons.Default.Subtitles, Modifier.weight(1f)) { onOpenTab(AppTab.PROMPTER) }
-            }
-            Row(Modifier.entrance(5), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("Apps", "Maps, news and more", Icons.Default.Apps, Modifier.weight(1f)) { onOpenTab(AppTab.APPS) }
-                Tile("Recordings", "Days and meetings", Icons.Default.FiberManualRecord, Modifier.weight(1f)) { onOpenTab(AppTab.RECORD) }
-            }
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -157,8 +137,8 @@ private fun CommandModelWarning(app: OpenMemoApp) {
     val model by app.commandClassifier.status.collectAsState()
     if (settings.commandMatcher != CommandMatcher.GEMMA) return
     val reason = when (model.state) {
-        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → AI service."
-        CommandModelState.FAILED -> "Failed to load. See Settings → AI service."
+        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → Agent Settings."
+        CommandModelState.FAILED -> "Failed to load. See Settings → Agent Settings."
         CommandModelState.LOADING, CommandModelState.READY -> return
     }
     val openSettings = LocalOpenSettings.current
@@ -175,11 +155,33 @@ private fun AiServiceCard(app: OpenMemoApp, onClick: () -> Unit) {
     val settings by app.settingsStore.settings.collectAsState()
     val items by app.aiInbox.items.collectAsState()
     val pending = items.count { it.pending }
+    if (settings.aiBrain != AiBrain.SERVICE) {
+        val notReady = remember(settings) { app.directAi.notReadyReason() }
+        val model = when (settings.aiBrain) {
+            AiBrain.CLAUDE -> settings.claudeModel
+            AiBrain.GEMINI -> settings.geminiModel
+            else -> settings.openAiModel
+        }
+        GroupCard {
+            SettingRow(
+                title = settings.aiBrain.label,
+                subtitle = when {
+                    notReady != null -> notReady
+                    pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
+                    settings.aiBrain == AiBrain.OPENAI -> "$model · " + settings.openAiUrl.substringAfter("://").substringBefore("/")
+                    else -> model
+                },
+                icon = Icons.Default.AutoAwesome,
+                onClick = onClick
+            ) { if (notReady == null) StatusChip("Ready", Accent, showDot = true) else StatusChip("Not set up", WarnAmber) }
+        }
+        return
+    }
     GroupCard {
         SettingRow(
             title = "My AI service",
             subtitle = when {
-                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → AI service"
+                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → Agent Settings"
                 pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
                 else -> settings.aiServiceUrl.substringAfter("://").substringBefore("/")
             },
@@ -243,29 +245,6 @@ private fun HandsFreeCard(app: OpenMemoApp) {
             "• Shortcuts panel: " + (link.shortcutSlots?.joinToString(" · ") { GlassesShortcut.slotLabel(it) } ?: "not read from glasses"),
             color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
-    }
-}
-
-@Composable
-private fun Tile(label: String, subtitle: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "tilePress")
-    Card(
-        onClick = onClick,
-        interactionSource = press,
-        colors = CardDefaults.cardColors(containerColor = SurfaceCard),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, CardLine),
-        modifier = modifier.heightIn(min = 108.dp).scale(scale)
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(24.dp))
-            Column {
-                Text(label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(subtitle, color = TextMuted, fontSize = 12.sp)
-            }
-        }
     }
 }
 

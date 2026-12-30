@@ -17,12 +17,14 @@ import android.media.ToneGenerator
 import android.util.Log
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.bluetooth.GlassesTransport
+import com.openmemo.glasses.data.AnswerVoice
 import com.openmemo.glasses.data.SettingsStore
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
 import com.openmemo.glasses.protocol.MemoProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -52,8 +55,12 @@ object GlassesDisplayOwner {
 class ReplyPlayer(
     private val context: Context,
     private val settingsStore: SettingsStore,
-    private val transport: GlassesTransport
+    private val transport: GlassesTransport,
+    private val voices: SpokenAnswers
 ) {
+    /** Called when an answer couldn't be read aloud; its text was still shown. */
+    var onVoiceError: ((AiReply, String) -> Unit)? = null
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
     private val queue = ArrayDeque<Pair<AiReply, Boolean>>()
@@ -120,7 +127,11 @@ class ReplyPlayer(
         // §7: without the glasses the reply stays in the AI tab and the phone says so.
         if (!glassesReady()) postNotification(reply)
         var shown = reply.hasText && showAnswer(reply.title, reply.text!!)
-        val played = settingsStore.settings.value.aiPlayVoice && reply.audioUrl != null && playAudio(reply.audioUrl)
+        val played = settingsStore.settings.value.aiPlayVoice && when {
+            reply.audioUrl != null -> playAudio(reply.audioUrl)
+            reply.speak && reply.hasText -> speakAnswer(reply)
+            else -> false
+        }
         // Voice-only reply that couldn't be heard (voice off or download failed): show what it said.
         if (!played && !reply.hasText && reply.transcript != null) shown = showAnswer(reply.title, reply.transcript)
         if (shown && !played) holdForReading()
@@ -208,12 +219,61 @@ class ReplyPlayer(
             Log.w(TAG, "audio download failed: ${it.message}")
             return false
         }
+        return playFile(file)
+    }
+
+    /** Reads an in-app agent's answer aloud with the voice picked in Agent Settings. False when nothing was heard. */
+    private suspend fun speakAnswer(reply: AiReply): Boolean = try {
+        speak(reply.text!!)
+    } catch (e: IOException) {
+        Log.w(TAG, "answer voice failed: ${e.message}")
+        errorTone()
+        onVoiceError?.invoke(reply, e.message ?: "Voice failed")
+        false
+    }
+
+    /** Settings → Voice → Test: says [text] with the chosen voice. Null when it was heard, else why not. */
+    suspend fun testVoice(text: String): String? = try {
+        if (speak(text)) null else "Stopped"
+    } catch (e: IOException) {
+        e.message ?: "Voice failed"
+    }
+
+    /** True when [text] was heard to the end; throws an IOException that says why it couldn't be. */
+    private suspend fun speak(text: String): Boolean = audioLock.withLock {
+        when (voices.voice()) {
+            AnswerVoice.OFF -> false
+            AnswerVoice.PHONE -> {
+                withContext(Dispatchers.Main) { stopCurrent = { voices.phone.stop() } }
+                try {
+                    voices.phone.speak(text, voices.languageTag())
+                } finally {
+                    withContext(NonCancellable + Dispatchers.Main) { stopCurrent = null }
+                }
+            }
+            AnswerVoice.SERVER -> playFile(voices.serverAudio(text))
+        }
+    }
+
+    /** Stops the answer or voice reply being heard right now (a new question, a long-press). */
+    fun stopSpeaking() = stopCurrentAudio()
+
+    /**
+     * The glasses closed the answer view themselves (a long-press on it). The voice keeps going, so the answer can
+     * be heard while the glasses are used for something else; the next answer opens the view again.
+     */
+    fun onAnswerViewClosed() {
+        closeDisplayJob?.cancel()
+        pageOpen = false
+    }
+
+    private suspend fun playFile(file: File): Boolean {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 val mp = MediaPlayer()
                 mp.setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setUsage(AudioAttributes.USAGE_MEDIA) // USAGE_ASSISTANT was inaudible on Bluetooth glasses
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )

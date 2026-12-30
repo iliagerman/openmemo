@@ -12,6 +12,7 @@ import android.speech.SpeechRecognizer
 import android.util.Log
 import com.openmemo.glasses.bluetooth.BluetoothMicRouter
 import com.openmemo.glasses.bluetooth.GlassesTransport
+import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.SecretStore
 import com.openmemo.glasses.data.SettingsStore
 import com.openmemo.glasses.data.SpeechProvider
@@ -19,8 +20,10 @@ import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.service.GlassesForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +60,11 @@ class VoiceAiEngine(
     /** Languages whose recognizer rejected supplied audio (no offline pack); they use the phone mic. */
     private val noOfflineFeedLanguages = mutableSetOf<String>()
 
+    /** What a turn asks the recognizer for: one language, or every language we know when mixed. */
+    private fun listeningTags(): List<String> = settingsStore.settings.value.let {
+        if (it.aiLanguage == AppSettings.MIXED_SPEECH) it.mixedSpeechTags else listOf(it.aiLanguage)
+    }
+
     private val _state = MutableStateFlow(VoiceAiState())
     val state: StateFlow<VoiceAiState> = _state.asStateFlow()
 
@@ -82,14 +90,21 @@ class VoiceAiEngine(
             _state.value = VoiceAiState(phase = VoiceAiPhase.LISTENING)
             val routedBtMic = settingsStore.settings.value.recorderUseBluetoothMic && BluetoothMicRouter.acquireGlassesMic(context)
             // The recognizer is really listening only after the glasses mic link opens (~3 s); words spoken before
-            // are lost, so say "One moment…" until then, and beep + "Listening…" once ready.
+            // are lost, so say what is still being waited for: [MIC_LINK_STEP] until Android reports the link
+            // open, then [MIC_AUDIO_STEP] until the mic sends sound, then beep + "Listening…".
             // A long-press opens the glasses' own Voice AI view, which keeps their mic (we get silence) and ignores
             // our text: close it now and use pop-up banners (the live-text view shows the translation app loading).
+            if (routedBtMic && fromGlassesButton) {
+                val watching = turnId
+                stopWatchingLink = BluetoothMicRouter.watchLinkOpen(context) {
+                    if (watching == turnId && listeningCue != null) updateBanner(MIC_AUDIO_STEP)
+                }
+            }
             scope.launch {
-                val wait = if (routedBtMic) "One moment…" else listeningHint
+                val wait = if (routedBtMic) MIC_LINK_STEP else listeningHint
                 if (fromGlassesButton) {
                     transport.sendAckTracked(MemoProtocol.voiceAiClose(), waitAck = false)
-                    transport.showTextOnGlasses(wait ?: "Listening…", promptHeader, useNotificationChannel = true)
+                    holdBanner(wait ?: "Listening…", promptHeader)
                 } else {
                     showListening(promptHeader, wait)
                 }
@@ -98,7 +113,7 @@ class VoiceAiEngine(
                 scope.launch {
                     if (fromGlassesButton) {
                         beep()
-                        transport.showTextOnGlasses(listeningHint ?: "Listening…", promptHeader, useNotificationChannel = true)
+                        holdBanner(listeningHint ?: "Listening…", promptHeader)
                     } else {
                         showListening(promptHeader, listeningHint)
                     }
@@ -220,7 +235,7 @@ class VoiceAiEngine(
                 // Supplied audio only works with an offline language pack (Google has none for Hebrew):
                 // fall back to the recognizer's own (phone) mic and don't try the glasses mic for this language again.
                 if (feed != null && testPcm == null && error in FEED_REJECTED_ERRORS) {
-                    noOfflineFeedLanguages += settingsStore.settings.value.aiLanguage
+                    noOfflineFeedLanguages += listeningTags()
                     sr.destroy()
                     recognizer = null
                     closeFeed()
@@ -260,7 +275,7 @@ class VoiceAiEngine(
         requestOfflinePackOnce(sr, intent)
         feed = when {
             testPcm != null -> RecognizerAudioFeed.fromPcm(testPcm)
-            useGlassesMic && settingsStore.settings.value.aiLanguage !in noOfflineFeedLanguages -> RecognizerAudioFeed.fromGlassesMic()
+            useGlassesMic && listeningTags().none { it in noOfflineFeedLanguages } -> RecognizerAudioFeed.fromGlassesMic()
             else -> null
         }
         feed?.addTo(intent)
@@ -285,17 +300,23 @@ class VoiceAiEngine(
         val cancel = AtomicBoolean(false)
         cloudCancel = cancel
         val s = settingsStore.settings.value
-        listeningCue?.invoke() // recording starts now
-        listeningCue = null
+        // "Listening…" and the beep come once the mic really delivers sound, not when recording starts.
+        val cueOnce = {
+            val cue = listeningCue
+            listeningCue = null
+            cue?.invoke()
+        }
+        if (testPcm != null) cueOnce()
         scope.launch {
-            val pcm = testPcm ?: GlassesMicRecorder.recordUtterance(cancel)
+            val pcm = testPcm ?: GlassesMicRecorder.recordUtterance(cancel, onLive = { cueOnce() })
+            dropBanner()
             if (cancel.get()) return@launch
             Log.i(TAG, "recorded ${pcm.size / 32} ms; sending to ${s.speechProvider}")
             if (fromGlassesButton) transport.showTextOnGlasses("…", "AI", useNotificationChannel = false)
             val result = runCatching {
                 CloudSpeechToText.transcribe(
                     s.speechProvider, s.speechCustomUrl, secretStore.speechApiKey(s.speechProvider),
-                    s.aiLanguage, GlassesMicRecorder.toWav(pcm)
+                    s.aiLanguage, GlassesMicRecorder.toWav(pcm), customModel = s.speechCustomModel
                 )
             }
             mainHandler.post {
@@ -329,14 +350,31 @@ class VoiceAiEngine(
     }
 
     private fun recognizerIntent(): Intent {
-        val lang = settingsStore.settings.value.aiLanguage
+        val settings = settingsStore.settings.value
+        val lang = settings.aiLanguage
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // No EXTRA_PREFER_OFFLINE: without an offline language pack (common for Hebrew) it fails with error 12.
-            if (lang != "auto") {
+            if (lang != AppSettings.MIXED_SPEECH) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+            } else {
+                // Mixed: the app's own language is the base the recognizer starts from, and on Android 14+ a
+                // recognizer that can detect languages may answer in any of the three. Recognizers that cannot
+                // detect ignore the extras and simply stay on the base language.
+                // Only the documented detection pair is set here; the language-switch extras are left out
+                // until they are confirmed on a device.
+                val base = settings.appLanguage.speechTag
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, base)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, base)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                        ArrayList(settings.mixedSpeechTags)
+                    )
+                }
             }
         }
     }
@@ -347,7 +385,8 @@ class VoiceAiEngine(
      */
     private fun requestOfflinePackOnce(sr: SpeechRecognizer, intent: Intent) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val lang = settingsStore.settings.value.aiLanguage
+        // In mixed mode the pack worth having is the app's own language; the intent names it too.
+        val lang = settingsStore.settings.value.let { if (it.aiLanguage == AppSettings.MIXED_SPEECH) it.appLanguage.speechTag else it.aiLanguage }
         val prefs = context.getSharedPreferences("openmemo_speech", Context.MODE_PRIVATE)
         if (prefs.getBoolean("offline_pack_requested_$lang", false)) return
         prefs.edit().putBoolean("offline_pack_requested_$lang", true).apply()
@@ -361,8 +400,45 @@ class VoiceAiEngine(
         if (showOnGlasses) scope.launch { showMessage(message) }
     }
 
+    /** The pop-up kept on the glasses while a turn waits for the mic and listens; see [holdBanner]. */
+    @Volatile private var bannerJob: Job? = null
+
+    /**
+     * Shows [text] as a pop-up and shows it again every few seconds: the glasses close a pop-up after about
+     * 5 s, and waiting for the mic plus listening often takes longer (the wait went blank before
+     * "Listening…", which then vanished mid-question).
+     */
+    private fun holdBanner(text: String, header: String) {
+        bannerHeader = header
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            while (isActive) {
+                transport.showTextOnGlasses(text, header, useNotificationChannel = true)
+                delay(BANNER_REFRESH_MS)
+            }
+        }
+    }
+
+    @Volatile private var bannerHeader = "AI"
+
+    /** Stops waiting for the Bluetooth mic link to open (set while a turn waits for it). */
+    private var stopWatchingLink: (() -> Unit)? = null
+
+    /** Changes the text of the pop-up being held, if there is one. */
+    private fun updateBanner(text: String) {
+        if (bannerJob != null) holdBanner(text, bannerHeader)
+    }
+
+    private fun dropBanner() {
+        bannerJob?.cancel()
+        bannerJob = null
+    }
+
     /** Releases the recognizer and mic, then runs the turn-end callback once. Main thread. */
     private fun endTurn() {
+        dropBanner()
+        stopWatchingLink?.invoke()
+        stopWatchingLink = null
         turnId++
         recognizer?.let { runCatching { it.stopListening() }; it.destroy() }
         recognizer = null
@@ -382,6 +458,11 @@ class VoiceAiEngine(
     private companion object {
         const val TAG = "OpenMemoVoice"
         const val MAX_LISTEN_MS = 10_000L
+        /** Each re-send redraws the pop-up (a blink), so only as the glasses would close it on their own. */
+        const val BANNER_REFRESH_MS = 5_000L
+        /** The two waits before the glasses mic hears, shown in turn (about 3 s each): the link, then sound. */
+        const val MIC_LINK_STEP = "Opening Bluetooth mic link…"
+        const val MIC_AUDIO_STEP = "Waiting for mic audio…"
         const val PAUSE_AFTER_WORDS_MS = 1_200L
         val FEED_REJECTED_ERRORS = setOf(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         val RETRYABLE_ERRORS = setOf(
