@@ -81,6 +81,21 @@ class AiServiceAndGlassesTests {
         assertNull(VoiceCommands.match("summarize what we said before I hit stop recording yesterday"))
     }
 
+    /** The same commands answer in Spanish. */
+    @Test
+    fun voiceCommandsAnswerInSpanishToo() {
+        assertEquals(VoiceCommand.START_MEETING, VoiceCommands.match("Grabar reunión"))
+        assertEquals(VoiceCommand.STOP_MEETING, VoiceCommands.match("detén la grabación"))
+        assertEquals(VoiceCommand.NEXT_SONG, VoiceCommands.exact("Siguiente canción"))
+        assertEquals(VoiceCommand.PREVIOUS_SONG, VoiceCommands.exact("canción anterior"))
+        assertEquals(VoiceCommand.PREVIOUS_SONG, VoiceCommands.match("dame la canción anterior"))
+        assertEquals(VoiceCommand.PAUSE_MUSIC, VoiceCommands.match("pausa"))
+        assertEquals(VoiceCommand.PLAY_MUSIC, VoiceCommands.exact("pon música"))
+        // Ordinary Spanish still reaches the AI, and a long sentence never triggers a recording command.
+        assertNull(VoiceCommands.match("puedes bajar el volumen de la calle"))
+        assertNull(VoiceCommands.match("dime quien habla antes de terminar la reunión"))
+    }
+
     @Test
     fun glassesCommandsUseVerifiedIds() {
         val panel = MemoProtocol.setShortcutsPanel(0, 1, 4)
@@ -122,6 +137,22 @@ class SpeechToTextTests {
         org.junit.Assert.assertEquals("Bearer k", openai.header("Authorization"))
         val custom = com.openmemo.glasses.ai.CloudSpeechToText.buildRequest(com.openmemo.glasses.data.SpeechProvider.CUSTOM, "https://h:8448", "", "auto", wav)
         org.junit.Assert.assertNull(custom.header("Authorization"))
+    }
+
+    @org.junit.Test
+    fun customServerIsAskedForTheChosenModel() {
+        fun modelSent(customModel: String): String {
+            val req = com.openmemo.glasses.ai.CloudSpeechToText.buildRequest(
+                com.openmemo.glasses.data.SpeechProvider.CUSTOM, "https://h:8448", "", "en-US", wav, customModel = customModel
+            )
+            val body = okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            return Regex("name=\"model\"\\r?\\n(?:[^\\r\\n]+\\r?\\n)*\\r?\\n([^\\r\\n]+)").find(body)!!.groupValues[1]
+        }
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent("large-v3-turbo"))
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent(" large-v3-turbo "))
+        // Servers that alias their model to OpenAI's name keep working when nothing is set.
+        org.junit.Assert.assertEquals("whisper-1", modelSent(""))
+        org.junit.Assert.assertEquals("whisper-1", com.openmemo.glasses.data.AppSettings().speechCustomModel)
     }
 
     @org.junit.Test

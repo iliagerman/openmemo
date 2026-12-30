@@ -56,7 +56,8 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | Cmd | Payload | Meaning |
 |---|---|---|
 | `0x01` | – | Main-channel probe (send first after connecting) **verified** |
-| `0x06` | No fields → String containing JSON | Read settings. `hd_feature` is a **string** containing three Quick Menu IDs, e.g. `"[1,4,3]"`. `bat`, `brt`, `autobrt`, `pos`, `dist` and `light_ut` report battery and display state. Tested offline on stock 1.0.4.83. |
+| `0x06` | No fields → String containing JSON | Read settings. `hd_feature` is a **string** containing three Quick Menu IDs, e.g. `"[1,4,3]"`. `bat`, `brt`, `autobrt`, `pos`, `dist` and `light_ut` report battery and display state. The reply also carries `lang`, the glasses' own menu language (see `0x08`), and `font`. Tested offline on stock 1.0.4.83. |
+| `0x08` | Int8 0..10 | Menu language: the position in the official app's language list, from 0 — Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Italian, Russian, Portuguese. **verified** by HCI capture of the official app on 1.0.4.127 (Spanish 7, English 2, German 5, each ACKed). The official app also sends it on every connect. |
 | `0x0A` | Int8 0..8 | Image height |
 | `0x0B` | Int8 0..8 | Image distance, 1.0 m + 0.5 m per step |
 | `0x0E` | Int8 1..10 | Screen brightness |

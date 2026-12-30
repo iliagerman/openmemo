@@ -52,6 +52,14 @@ enum class CommandMatcher(val label: String) {
     GEMMA("EmbeddingGemma on the phone")
 }
 
+/** Who answers a question asked from the glasses (Settings → Agent Settings). */
+enum class AiBrain(val label: String, val shortName: String) {
+    SERVICE("AI service (WebSocket)", "AI service"),
+    OPENAI("OpenAI-compatible", "AI server"),
+    CLAUDE("Claude", "Claude"),
+    GEMINI("Gemini", "Gemini")
+}
+
 object AppSettingsDefaults {
     const val DEVICE_NAME = "MemoMind One"
 }
@@ -89,6 +97,9 @@ data class TeleprompterScript(
 )
 
 data class AppSettings(
+    // Language (Settings → System Language). Each has its own picker there; see AppLanguage.
+    val appLanguage: AppLanguage = AppLanguage.fromDevice(),
+
     // Device & Connection
     val lastDeviceAddress: String = "",
     val lastDeviceName: String = AppSettingsDefaults.DEVICE_NAME,
@@ -116,8 +127,9 @@ data class AppSettings(
     val calendarSyncEnabled: Boolean = true,
     val calendarLookaheadHours: Int = 48,
 
-    // Native Hebrew & RTL (MemoMind firmware LVGL already handles BiDi/RTL natively, so visual reversal defaults OFF)
-    val autoUploadHebrewGlyphs: Boolean = true,
+    // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
+    // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
+    val autoUploadLanguageGlyphs: Boolean = true,
     val visualRtlOrder: Boolean = false,
     val glyphFontSizePx: Int = 24,
 
@@ -132,20 +144,7 @@ data class AppSettings(
     val notifUseAllowlist: Boolean = false,
     val allowedPackages: Set<String> = emptySet(),
     val blockedPackages: Set<String> = setOf("android", "com.android.systemui", "com.openmemo.glasses"),
-    val quickReplies: List<String> = listOf(
-        "On my way!",
-        "Call you soon",
-        "In a meeting, text me",
-        "Give me 5 mins",
-        "OK",
-        "Thanks!",
-        "אני בדרך!",
-        "אחזור אליך תכף",
-        "אני בפגישה, שלח הודעה",
-        "עוד 5 דקות",
-        "מעולה, תודה!",
-        "סגור"
-    ),
+    val quickReplies: List<String> = QuickReplies.defaults(appLanguage),
 
     // Teleprompter
     val teleFontSize: Int = 28,
@@ -156,10 +155,13 @@ data class AppSettings(
     val teleVolumeKeyTurn: Boolean = true,
 
     // Voice AI (Custom User Server)
-    val aiLanguage: String = "he-IL",
+    /** Speech language: an [AppLanguage.speechTag] or [MIXED_SPEECH]. */
+    val aiLanguage: String = appLanguage.speechTag,
     val speechProvider: SpeechProvider = SpeechProvider.PHONE,
     /** Base address of an OpenAI-compatible server, e.g. https://host:8448 (tools/whisper-server). */
     val speechCustomUrl: String = "",
+    /** The model the custom server is asked for. Shared with recordings, like the address. */
+    val speechCustomModel: String = com.openmemo.glasses.ai.CloudSpeechToText.DEFAULT_CUSTOM_MODEL,
     val commandMatcher: CommandMatcher = CommandMatcher.GEMMA,
     val disabledVoiceCommands: Set<com.openmemo.glasses.ai.VoiceCommand> = emptySet(),
 
@@ -170,6 +172,16 @@ data class AppSettings(
     // App layout
     val tabs: List<AppTab> = listOf(AppTab.HOME, AppTab.DAY, AppTab.AI, AppTab.RECORD, AppTab.PROMPTER, AppTab.APPS),
     val startTab: AppTab = AppTab.HOME,
+
+    // Who answers (Settings → Agent Settings). The in-app agents' keys live in SecretStore, not here.
+    val aiBrain: AiBrain = AiBrain.SERVICE,
+    val claudeModel: String = "claude-haiku-5-5",
+    val geminiModel: String = "gemini-3.8-flash",
+    /** Base address of an OpenAI-compatible server, e.g. https://host/v1. */
+    val openAiUrl: String = "",
+    val openAiModel: String = "",
+    /** Sent as `reasoning_effort`; blank = the server's default, "none" = no thinking. */
+    val openAiReasoningEffort: String = "",
 
     // Own AI service (docs/AI_SERVICE_PROTOCOL.md). The API key lives in SecretStore, not here.
     val aiServiceUrl: String = "",
@@ -193,7 +205,8 @@ data class AppSettings(
     val transcriptionCloud: SpeechProvider = SpeechProvider.OPENAI,
     /** With the phone engine, recordings longer than this go to [transcriptionCloud]; 0 = never. */
     val cloudForLongerThanMin: Int = 0,
-    val transcriptionLanguage: String = "he",
+    /** Transcription language: an [AppLanguage.sttCode] or [DETECT_LANGUAGE]. */
+    val transcriptionLanguage: String = appLanguage.sttCode,
     val autoTranscribe: Boolean = true,
 
     // Device-level display (applied by the glasses to every screen)
@@ -202,7 +215,35 @@ data class AppSettings(
     val screenHeight: Int = 4,
     val screenDistance: Int = 2,
     val screenOnTimeSec: Int = 10
-)
+) {
+    companion object {
+        /** Speech in more than one language: recognise whichever the user speaks. */
+        const val MIXED_SPEECH = "auto"
+        /** Transcription: let the model find the language of each recording. */
+        const val DETECT_LANGUAGE = "auto"
+        /** Every speech language OpenMemo can ask for, in [AppLanguage]'s order. */
+        val speechTags: List<String> = AppLanguage.entries.map { it.speechTag }
+
+        /** Languages a stored `ai_lang` may hold; anything else falls back to the app language. */
+        val SPEECH_TAGS: Set<String> = speechTags.toSet() + MIXED_SPEECH
+
+        /** Likewise for the stored `tx_lang`. */
+        val TRANSCRIPTION_CODES: Set<String> = AppLanguage.entries.map { it.sttCode }.toSet() + DETECT_LANGUAGE
+    }
+
+    /**
+     * The tag to ask the AI service (and to show on the lens) for the answer to be in. Mixed listening
+     * hears any of the languages but answers in one: the app's own.
+     */
+    val aiAnswerLanguage: String get() = if (aiLanguage == MIXED_SPEECH) appLanguage.speechTag else aiLanguage
+
+    /**
+     * For [MIXED_SPEECH]: the languages to let the recognizer choose between, the app's own first. Android 14+
+     * passes these to the recognizer; elsewhere they are a hint and only the first one is used.
+     */
+    val mixedSpeechTags: List<String>
+        get() = listOf(appLanguage.speechTag) + speechTags.filter { it != appLanguage.speechTag }
+}
 
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -216,7 +257,7 @@ class SettingsStore(context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private val _scripts = MutableStateFlow(loadScripts())
+    private val _scripts = MutableStateFlow(loadScripts(_settings.value.appLanguage))
     val scripts: StateFlow<List<TeleprompterScript>> = _scripts.asStateFlow()
 
     @Synchronized
@@ -225,6 +266,14 @@ class SettingsStore(context: Context) {
         if (next == _settings.value) return
         _settings.value = next
         saveSettings(next)
+    }
+
+    /** Settings → System Language → App: the language, its quick replies and the example script while they are untouched. */
+    @Synchronized
+    fun setAppLanguage(language: AppLanguage) {
+        update { it.withAppLanguage(language) }
+        val scripts = scriptsForLanguage(_scripts.value, language)
+        if (scripts != _scripts.value) saveScripts(scripts)
     }
 
     fun saveScripts(list: List<TeleprompterScript>) {
@@ -242,15 +291,22 @@ class SettingsStore(context: Context) {
 
     private fun loadSettings(): AppSettings {
         val d = AppSettings()
+
+        // An install made before the app had a language keeps the language its speech setting was already using.
+        val language = AppLanguage.entries.firstOrNull { it.name == prefs.getString("app_language_v1", null) }
+            ?: AppLanguage.fromStored(prefs.getString("ai_lang", null), prefs.getString("tx_lang", null))
+            ?: d.appLanguage
+
         val repliesRaw = prefs.getString("quick_replies_v2", null)
         val replies = if (repliesRaw != null) {
             runCatching {
                 val a = JSONArray(repliesRaw)
                 List(a.length()) { a.getString(it) }
-            }.getOrDefault(d.quickReplies)
-        } else d.quickReplies
+            }.getOrDefault(QuickReplies.defaults(language))
+        } else QuickReplies.defaults(language)
 
         return AppSettings(
+            appLanguage = language,
             lastDeviceAddress = prefs.getString("last_dev_addr", d.lastDeviceAddress) ?: d.lastDeviceAddress,
             lastDeviceName = prefs.getString("last_dev_name", d.lastDeviceName) ?: d.lastDeviceName,
             autoReconnect = prefs.getBoolean("auto_reconnect", d.autoReconnect),
@@ -275,7 +331,8 @@ class SettingsStore(context: Context) {
             }.getOrDefault(d.longPressAction),
             calendarSyncEnabled = prefs.getBoolean("cal_sync_enabled", d.calendarSyncEnabled),
             calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs", d.calendarLookaheadHours),
-            autoUploadHebrewGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadHebrewGlyphs),
+            // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
+            autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
             glyphFontSizePx = prefs.getInt("glyph_font_px_v2", d.glyphFontSizePx),
             notificationsEnabled = prefs.getBoolean("notif_enabled", d.notificationsEnabled),
@@ -295,15 +352,16 @@ class SettingsStore(context: Context) {
             teleLinesPerPage = prefs.getInt("tele_lines_page", d.teleLinesPerPage),
             teleWpm = prefs.getInt("tele_wpm", d.teleWpm),
             teleVolumeKeyTurn = prefs.getBoolean("tele_vol_turn", d.teleVolumeKeyTurn),
-            aiLanguage = prefs.getString("ai_lang", d.aiLanguage) ?: d.aiLanguage,
+            aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
+            speechCustomModel = prefs.getString("stt_custom_model_v1", null)?.takeIf { it.isNotBlank() } ?: d.speechCustomModel,
             uploadRecordings = prefs.getBoolean("rec_upload", d.uploadRecordings),
             transcriptionEngine = TranscriptionEngine.entries.firstOrNull { it.name == prefs.getString("tx_engine", null) } ?: d.transcriptionEngine,
             transcriptionModelId = prefs.getString("tx_model", d.transcriptionModelId) ?: d.transcriptionModelId,
             transcriptionCloud = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("tx_cloud", null) } ?: d.transcriptionCloud,
             cloudForLongerThanMin = prefs.getInt("tx_cloud_after_min", d.cloudForLongerThanMin),
-            transcriptionLanguage = prefs.getString("tx_lang", d.transcriptionLanguage) ?: d.transcriptionLanguage,
+            transcriptionLanguage = prefs.getString("tx_lang", language.sttCode)?.takeIf { it in AppSettings.TRANSCRIPTION_CODES } ?: language.sttCode,
             autoTranscribe = prefs.getBoolean("tx_auto", d.autoTranscribe),
             commandMatcher = CommandMatcher.entries.firstOrNull { it.name == prefs.getString("cmd_matcher_v2", null) } ?: d.commandMatcher,
             disabledVoiceCommands = prefs.getStringSet("cmd_disabled", null).orEmpty()
@@ -316,6 +374,13 @@ class SettingsStore(context: Context) {
                 if (AppTab.DAY !in saved && !prefs.getBoolean("tab_day_offered", false)) listOf(AppTab.HOME, AppTab.DAY) + (saved - AppTab.HOME) else saved
             } ?: d.tabs,
             startTab = AppTab.entries.firstOrNull { it.name == prefs.getString("start_tab_v1", null) } ?: d.startTab,
+            // The first three keys are the ones Alebuen's builds use, so a phone moving over keeps its choice.
+            aiBrain = AiBrain.entries.firstOrNull { it.name == prefs.getString("ai_brain_v1", null) } ?: d.aiBrain,
+            claudeModel = prefs.getString("ai_claude_model_v1", d.claudeModel) ?: d.claudeModel,
+            geminiModel = prefs.getString("ai_gemini_model_v1", d.geminiModel) ?: d.geminiModel,
+            openAiUrl = prefs.getString("ai_openai_url_v1", d.openAiUrl) ?: d.openAiUrl,
+            openAiModel = prefs.getString("ai_openai_model_v1", d.openAiModel) ?: d.openAiModel,
+            openAiReasoningEffort = prefs.getString("ai_openai_reasoning_v1", d.openAiReasoningEffort) ?: d.openAiReasoningEffort,
             aiServiceUrl = prefs.getString("ai_service_url_v1", d.aiServiceUrl) ?: d.aiServiceUrl,
             aiPlayVoice = prefs.getBoolean("ai_play_voice_v1", d.aiPlayVoice),
             aiShowText = prefs.getBoolean("ai_show_text_v1", d.aiShowText),
@@ -336,6 +401,7 @@ class SettingsStore(context: Context) {
 
     private fun saveSettings(s: AppSettings) {
         prefs.edit().apply {
+            putString("app_language_v1", s.appLanguage.name)
             putString("last_dev_addr", s.lastDeviceAddress)
             putString("last_dev_name", s.lastDeviceName)
             putBoolean("auto_reconnect", s.autoReconnect)
@@ -355,7 +421,7 @@ class SettingsStore(context: Context) {
             putString("long_press_action", s.longPressAction.name)
             putBoolean("cal_sync_enabled", s.calendarSyncEnabled)
             putInt("cal_lookahead_hrs", s.calendarLookaheadHours)
-            putBoolean("auto_upload_hebrew", s.autoUploadHebrewGlyphs)
+            putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)
             putBoolean("notif_enabled", s.notificationsEnabled)
@@ -378,6 +444,7 @@ class SettingsStore(context: Context) {
             putString("ai_lang", s.aiLanguage)
             putString("stt_provider", s.speechProvider.name)
             putString("stt_custom_url", s.speechCustomUrl)
+            putString("stt_custom_model_v1", s.speechCustomModel)
             putString("cmd_matcher_v2", s.commandMatcher.name)
             putBoolean("rec_upload", s.uploadRecordings)
             putString("tx_engine", s.transcriptionEngine.name)
@@ -392,6 +459,12 @@ class SettingsStore(context: Context) {
             putString("tabs_v1", s.tabs.joinToString(",") { it.name })
             putBoolean("tab_day_offered", true)
             putString("start_tab_v1", s.startTab.name)
+            putString("ai_brain_v1", s.aiBrain.name)
+            putString("ai_claude_model_v1", s.claudeModel)
+            putString("ai_gemini_model_v1", s.geminiModel)
+            putString("ai_openai_url_v1", s.openAiUrl)
+            putString("ai_openai_model_v1", s.openAiModel)
+            putString("ai_openai_reasoning_v1", s.openAiReasoningEffort)
             putString("ai_service_url_v1", s.aiServiceUrl)
             putBoolean("ai_play_voice_v1", s.aiPlayVoice)
             putBoolean("ai_show_text_v1", s.aiShowText)
@@ -411,7 +484,7 @@ class SettingsStore(context: Context) {
         }
     }
 
-    private fun loadScripts(): List<TeleprompterScript> {
+    private fun loadScripts(language: AppLanguage): List<TeleprompterScript> {
         val raw = prefs.getString("tele_scripts_json", null)
         if (raw != null) {
             runCatching {
@@ -422,17 +495,6 @@ class SettingsStore(context: Context) {
                 }
             }
         }
-        return listOf(
-            TeleprompterScript(
-                id = "demo_en",
-                title = "Welcome Pitch (English)",
-                content = "Welcome to OpenMemo.\nYour smart glasses are now completely free.\nUse volume keys or auto-scroll to pace your delivery smoothly.\nSpeak naturally and maintain eye contact with your audience."
-            ),
-            TeleprompterScript(
-                id = "demo_he",
-                title = "טסט טלפרומפטר בעברית",
-                content = "שלום וברוכים הבאים ל-OpenMemo!\nהמשקפיים מציגים עברית בצורה טבעית לחלוטין.\nאפשר לעבור עמוד עם כפתורי הווליום או לגלול אוטומטית.\nכל השליטה בידיים שלך בלי שרתים חיצוניים."
-            )
-        )
+        return listOf(demoTeleprompterScript(language))
     }
 }

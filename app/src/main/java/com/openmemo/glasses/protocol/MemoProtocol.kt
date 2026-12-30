@@ -83,6 +83,15 @@ object MemoProtocol {
     /** Virtual image distance 0..8 = 1.0 m .. 5.0 m in 0.5 m steps (0x01 / 0x0B). */
     fun setScreenDistance(level: Int) = DataPackage(SVC_SYSTEM, 0x0B, listOf(TlvField.int8(level.coerceIn(0, 8))))
 
+    /**
+     * The glasses' own menu language (0x01 / 0x08, Int8): an index into [FirmwareLanguages.LIST], which is
+     * MemoMind's menu order counted from 0. **verified** from an HCI capture of the official app on firmware
+     * 1.0.4.127: Español sent 7, English 2, Deutsch 5, each ACKed with status 0. The 0x01/0x06 reply reports
+     * the same index as `lang`.
+     */
+    fun setMenuLanguage(index: Int) =
+        DataPackage(SVC_SYSTEM, 0x08, listOf(TlvField.int8(index.coerceIn(0, FirmwareLanguages.LIST.lastIndex))))
+
     /** Seconds the screen stays on, 5..20 (0x01 / 0x16). */
     fun setScreenOnTime(seconds: Int) = DataPackage(SVC_SYSTEM, 0x16, listOf(TlvField.int8(seconds.coerceIn(5, 20))))
 

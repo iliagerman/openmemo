@@ -20,7 +20,7 @@ glasses ──Bluetooth── phone (OpenMemo) ──one WebSocket──> your A
 ## Quick start
 
 1. Run a server (the example below, or [`tools/mock-ai-service`](../../tools/mock-ai-service)).
-2. In OpenMemo open **Settings → AI service**, enter the address (`wss://your-host/openmemo/v1`) and the API
+2. In OpenMemo open **Settings → Agent Settings**, enter the address (`wss://your-host/openmemo/v1`) and the API
    key, then tap **Save & connect**. Both fields are required. The status should show **Online**.
 3. Long-press the glasses temple and ask a question.
 
