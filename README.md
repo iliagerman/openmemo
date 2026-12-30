@@ -114,7 +114,7 @@ tested on a Pixel 9a with Android 16.
 
 | Where | What |
 |---|---|
-| **Home** | Glasses status, battery, AI service status, the active recording, big buttons (My day, Teleprompter, More, Recordings) |
+| **Home** | Glasses status, battery, AI service status, the active recording, what the glasses buttons do |
 | **On the glasses** | Long-press the temple to talk (commands or the AI); shortcuts panel with your 3 actions |
 | **AI** | History of questions and answers; ask from the glasses |
 | **Record** | Meetings and all-day recording |
