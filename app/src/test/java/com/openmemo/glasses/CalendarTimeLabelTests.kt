@@ -36,3 +36,13 @@ class CalendarTimeLabelTests {
         assertEquals("13:51", glassesTimeLabel(at(13, 51), 0, false, now, la, true, Locale.US))
     }
 }
+
+/** The order of the Calendar card's events on the wire. */
+class CalendarOrderTests {
+    @Test fun theNextEventGoesLast_withTheHighestId_soTheGlassesShowItOnTop() {
+        fun ev(title: String, start: Long) = com.openmemo.glasses.service.CalendarEventItem(1, title, start, start + 1, "", false, "t")
+        val sent = com.openmemo.glasses.service.glassesCalendarPayloads(listOf(ev("next", 1), ev("later", 2), ev("last", 3))) { it }
+        assertEquals(listOf("last", "later", "next"), sent.map { it.title })
+        assertEquals(listOf(1, 2, 3), sent.map { it.id })
+    }
+}

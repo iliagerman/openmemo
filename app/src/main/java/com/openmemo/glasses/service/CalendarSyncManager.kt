@@ -143,15 +143,7 @@ class CalendarSyncManager(
         val allText = events.joinToString("\n") { "${it.title} ${it.location} ${it.timeRangeLabel}" }
         transport.ensureGlyphsForText(allText)
 
-        val payloads = events.mapIndexed { idx, ev ->
-            val shapedTitle = HebrewGlyphEngine.shapeForGlasses(ev.title, cfg.visualRtlOrder)
-            CalendarEventPayload(
-                id = idx + 1,
-                title = shapedTitle,
-                time = ev.timeRangeLabel,
-                location = HebrewGlyphEngine.shapeForGlasses(ev.location, cfg.visualRtlOrder)
-            )
-        }
+        val payloads = glassesCalendarPayloads(events) { HebrewGlyphEngine.shapeForGlasses(it, cfg.visualRtlOrder) }
 
         val resp = transport.sendAckTracked(MemoProtocol.pushCalendarEvents(payloads, reply), waitAck = true, timeoutMs = 2000L)
         val ok = resp != null
@@ -183,3 +175,13 @@ internal fun glassesTimeLabel(begin: Long, end: Long, allDay: Boolean, now: Long
     val range = if (end > begin) "${hm.format(Date(begin))} – ${hm.format(Date(end))}" else hm.format(Date(begin))
     return if (today) range else "$weekday $range"
 }
+
+/**
+ * The Calendar card's events as the glasses get them. The glasses list the last event they get, or the highest
+ * id, at the top. [events] come nearest first; sending them furthest-first with the nearest numbered highest puts
+ * the next event on top either way (tried on the glasses).
+ */
+internal fun glassesCalendarPayloads(events: List<CalendarEventItem>, shape: (String) -> String): List<CalendarEventPayload> =
+    events.mapIndexed { idx, ev ->
+        CalendarEventPayload(id = events.size - idx, title = shape(ev.title), time = ev.timeRangeLabel, location = shape(ev.location))
+    }.asReversed()
