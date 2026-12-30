@@ -286,6 +286,7 @@ private fun GlassesSettings(app: OpenMemoApp) {
         }
         ApplyResult(apply)
     }
+    TodoCardSettings(app)
     Text(
         "Quick Launch, the clock, the Home cards and the display are on the Device tab.",
         color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)

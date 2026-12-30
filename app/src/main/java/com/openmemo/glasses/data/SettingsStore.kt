@@ -163,6 +163,11 @@ data class AppSettings(
     /** How far ahead calendar events go to the glasses: a week, as the Calendar card says ("the coming week"). */
     val calendarLookaheadHours: Int = 168,
 
+    // To-Do card (a task app's list -> Glasses 0x02/0x08, card 9). No list means the card stays empty.
+    val todoSourceId: String = "jtx",
+    val todoListKey: String = "",
+    val todoListName: String = "",
+
     // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
     // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
     val autoUploadLanguageGlyphs: Boolean = true,
@@ -385,6 +390,9 @@ class SettingsStore(context: Context) {
             }.getOrDefault(d.longPressAction),
             calendarSyncEnabled = prefs.getBoolean("cal_sync_enabled", d.calendarSyncEnabled),
             calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs_v2", d.calendarLookaheadHours),
+            todoSourceId = prefs.getString("todo_source_v1", d.todoSourceId) ?: d.todoSourceId,
+            todoListKey = prefs.getString("todo_list_key_v1", d.todoListKey) ?: d.todoListKey,
+            todoListName = prefs.getString("todo_list_name_v1", d.todoListName) ?: d.todoListName,
             // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
             autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
@@ -485,6 +493,9 @@ class SettingsStore(context: Context) {
             putString("long_press_action", s.longPressAction.name)
             putBoolean("cal_sync_enabled", s.calendarSyncEnabled)
             putInt("cal_lookahead_hrs_v2", s.calendarLookaheadHours)
+            putString("todo_source_v1", s.todoSourceId)
+            putString("todo_list_key_v1", s.todoListKey)
+            putString("todo_list_name_v1", s.todoListName)
             putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)

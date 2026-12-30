@@ -199,6 +199,9 @@ class GlassesForegroundService : Service() {
                     if (app.settingsStore.settings.value.calendarSyncEnabled) {
                         scope.launch { app.calendarSync.syncToGlasses() }
                     }
+                    if (app.settingsStore.settings.value.todoListKey.isNotEmpty()) {
+                        scope.launch { app.todoSync.syncToGlasses() }
+                    }
                 }
                 lastConnState = st.state
                 val text = when (st.state) {
@@ -231,8 +234,12 @@ class GlassesForegroundService : Service() {
                     }
                     is GlassesEvent.ShortcutPressed -> handleShortcut(app, event.shortcutId)
                     // The Calendar card was opened on the glasses: answer with its events, or it times out.
-                    is GlassesEvent.CardDataRequest -> if (event.card == DashboardCard.CALENDAR.id) {
-                        scope.launch { app.calendarSync.syncToGlasses(reply = true) }
+                    is GlassesEvent.CardDataRequest -> when (event.card) {
+                        DashboardCard.CALENDAR.id -> scope.launch { app.calendarSync.syncToGlasses(reply = true) }
+                        DashboardCard.TODO.id -> scope.launch { app.todoSync.syncToGlasses(reply = true) }
+                    }
+                    is GlassesEvent.CardItemDone -> if (event.card == DashboardCard.TODO.id) {
+                        scope.launch { app.todoSync.onTickedOff(event) }
                     }
                     is GlassesEvent.MemoMemoryRequest -> {
                         // Memo Memory switched on the glasses: run our all-day recording instead of the official cloud one.

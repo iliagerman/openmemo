@@ -31,6 +31,8 @@ class OpenMemoApp : Application() {
         private set
     lateinit var calendarSync: CalendarSyncManager
         private set
+    lateinit var todoSync: com.openmemo.glasses.service.TodoSyncManager
+        private set
     lateinit var screenshotManager: GlassesScreenshotManager
         private set
     lateinit var secretStore: SecretStore
@@ -69,6 +71,9 @@ class OpenMemoApp : Application() {
         teleprompterVoice = TeleprompterVoiceFollower(this, settingsStore)
         miniAppRepo = MiniAppRepository(this)
         calendarSync = CalendarSyncManager(this, settingsStore, transport)
+        todoSync = com.openmemo.glasses.service.TodoSyncManager(
+            settingsStore, transport, com.openmemo.glasses.tasks.TaskSources(this)
+        )
         screenshotManager = GlassesScreenshotManager(this, transport)
         secretStore = SecretStore(this)
         voiceAi = VoiceAiEngine(this, settingsStore, transport, secretStore)

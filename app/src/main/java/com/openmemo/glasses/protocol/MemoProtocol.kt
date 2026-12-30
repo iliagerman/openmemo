@@ -240,23 +240,6 @@ object MemoProtocol {
         )
     )
 
-    /** Display custom todo / wake menu items on glasses (0x02 / 0x0E: INT8(1) + JSON {"data":[...]}). */
-    fun displayTodoList(items: List<Pair<Int, String>>): DataPackage {
-        val arr = JSONArray()
-        for ((id, text) in items.take(30)) {
-            arr.put(JSONObject().apply {
-                put("id", id.coerceAtLeast(1))
-                put("text", text)
-            })
-        }
-        val wrapper = JSONObject().put("data", arr)
-        return DataPackage(
-            SVC_DASHBOARD,
-            0x0E,
-            listOf(TlvField.int8(1), TlvField.json(wrapper.toString()))
-        )
-    }
-
     /**
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
      *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
@@ -283,6 +266,37 @@ object MemoProtocol {
             listOf(TlvField.int8(slotType), TlvField.json(arr.toString()))
         )
     }
+
+    /**
+     * Fill the To-Do card (`0x02 / 0x08`, card 9) with open to-dos, as the official app does (HCI capture, 1.0.4.127):
+     * a JSON array of {"id": Int, "ti": text, "ts": the due date as shown, e.g. "Dec 8 All Day" or "", "c": "",
+     * "do": 0}. [reply] answers the glasses opening the card (`0x02/0x10` [9, 15]) with the same list as `0x11`.
+     * A to-do ticked off on the glasses comes back as `0x02/0x12` with its id ([todoDoneAck]).
+     */
+    fun pushTodos(todos: List<TodoPayload>, reply: Boolean = false): DataPackage {
+        val arr = JSONArray()
+        for (t in todos.take(15)) {
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("ti", t.title)
+                put("ts", t.due)
+                put("c", "")
+                put("do", 0)
+            })
+        }
+        return DataPackage(
+            SVC_DASHBOARD,
+            if (reply) 0x11 else 0x08,
+            listOf(TlvField.int8(DashboardCard.TODO.id), TlvField.json(arr.toString()))
+        )
+    }
+
+    /**
+     * Confirms a to-do ticked off on the glasses (`0x02/0x12` [9, 2, {"id","status":1}]) by echoing it as `0x02/0x13`,
+     * as the official app does before it sends the card's list again without that to-do (HCI capture).
+     */
+    fun todoDoneAck(card: Int, kind: Int, json: String): DataPackage =
+        DataPackage(SVC_DASHBOARD, 0x13, listOf(TlvField.int8(card), TlvField.int8(kind), TlvField.json(json)))
 
     // --- Live Display / Translate Text Stream (SVC_TRANSLATE = 0x03) ---
 
@@ -582,6 +596,13 @@ data class GlyphUploadEntry(
     val offsetX: Int,
     val offsetY: Int,
     val bitmap1bpp: ByteArray
+)
+
+/** One open to-do for the glasses' To-Do card: [due] is the text they print under it, empty when it has no date. */
+data class TodoPayload(
+    val id: Int,
+    val title: String,
+    val due: String
 )
 
 /** One calendar event for the glasses: [time] is the text they print under the title, [location] may be empty. */

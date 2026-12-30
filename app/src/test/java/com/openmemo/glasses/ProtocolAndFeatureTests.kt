@@ -143,6 +143,20 @@ class ProtocolAndFeatureTests {
         assertEquals(0x02 to 0x11, answer.serviceId to answer.commandId)
         assertEquals(calPkg.bodyFields, answer.bodyFields)
 
+        // The To-Do card, 9, in the official app's format: text, due date as shown, done flag 0.
+        val todoPkg = MemoProtocol.pushTodos(listOf(TodoPayload(2, "Buy coffee", "Dec 8 All Day"), TodoPayload(1, "Call Ana", "")))
+        assertEquals(0x02 to 0x08, todoPkg.serviceId to todoPkg.commandId)
+        assertEquals(9, todoPkg.bodyFields[0].asUint8())
+        val todo = org.json.JSONArray(todoPkg.bodyFields[1].asUtf8()).getJSONObject(0)
+        assertEquals(listOf(2, "Buy coffee", "Dec 8 All Day", "", 0), listOf(todo.getInt("id"), todo.getString("ti"), todo.getString("ts"), todo.getString("c"), todo.getInt("do")))
+        val todoAnswer = MemoProtocol.pushTodos(listOf(TodoPayload(1, "Call Ana", "")), reply = true)
+        assertEquals(0x11, todoAnswer.commandId)
+        // A to-do ticked off on the glasses is confirmed by echoing it as 0x02/0x13.
+        val done = MemoProtocol.todoDoneAck(9, 2, "{\"id\":2,\"status\":1}")
+        assertEquals(0x02 to 0x13, done.serviceId to done.commandId)
+        assertEquals(listOf(9, 2), listOf(done.bodyFields[0].asUint8(), done.bodyFields[1].asUint8()))
+        assertEquals("{\"id\":2,\"status\":1}", done.bodyFields[2].asUtf8())
+
 
         val clearAllPkg = MemoProtocol.clearAllNotifications()
         assertEquals(0x02, clearAllPkg.serviceId)
