@@ -163,6 +163,15 @@ class SpeechToTextTests {
     }
 
     @org.junit.Test
+    fun theMicIsLiveOnceAnySampleIsNotZero() {
+        val frame = ByteArray(640)
+        org.junit.Assert.assertTrue(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, frame.size))
+        frame[301] = 1 // the glasses' quietest live noise is RMS 1
+        org.junit.Assert.assertFalse(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, frame.size))
+        org.junit.Assert.assertTrue(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, 300))
+    }
+
+    @org.junit.Test
     fun endOfSpeechStopsAfterPauseOrSilenceOrMax() {
         val d = com.openmemo.glasses.ai.EndOfSpeechDetector()
         repeat(25) { org.junit.Assert.assertFalse(d.onFrame(2000.0)) } // 0.5 s of speech

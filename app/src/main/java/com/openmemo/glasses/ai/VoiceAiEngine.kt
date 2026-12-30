@@ -291,10 +291,15 @@ class VoiceAiEngine(
         val cancel = AtomicBoolean(false)
         cloudCancel = cancel
         val s = settingsStore.settings.value
-        listeningCue?.invoke() // recording starts now
-        listeningCue = null
+        // "Listening…" and the beep come once the mic really delivers sound, not when recording starts.
+        val cueOnce = {
+            val cue = listeningCue
+            listeningCue = null
+            cue?.invoke()
+        }
+        if (testPcm != null) cueOnce()
         scope.launch {
-            val pcm = testPcm ?: GlassesMicRecorder.recordUtterance(cancel)
+            val pcm = testPcm ?: GlassesMicRecorder.recordUtterance(cancel, onLive = { cueOnce() })
             if (cancel.get()) return@launch
             Log.i(TAG, "recorded ${pcm.size / 32} ms; sending to ${s.speechProvider}")
             if (fromGlassesButton) transport.showTextOnGlasses("…", "AI", useNotificationChannel = false)
