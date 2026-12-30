@@ -179,6 +179,10 @@ class SpeechToTextTests {
         org.junit.Assert.assertTrue(d.onFrame(100.0)) // 1.2 s pause
         val silent = com.openmemo.glasses.ai.EndOfSpeechDetector()
         org.junit.Assert.assertEquals(250, (1..300).first { silent.onFrame(0.0) }) // 5 s with no speech
+        // Soft speech through the glasses (RMS 200–600) is still speech, not a pause.
+        val soft = com.openmemo.glasses.ai.EndOfSpeechDetector()
+        repeat(25) { soft.onFrame(900.0) }
+        repeat(100) { org.junit.Assert.assertFalse(soft.onFrame(250.0)) }
         val talker = com.openmemo.glasses.ai.EndOfSpeechDetector()
         org.junit.Assert.assertEquals(500, (1..600).first { talker.onFrame(5000.0) }) // 10 s cap
     }

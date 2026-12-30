@@ -98,7 +98,11 @@ object GlassesMicRecorder {
  * that follows speech, after [noSpeechMs] with no speech at all, or at [maxMs].
  */
 class EndOfSpeechDetector(
-    private val speechRms: Double = 700.0,
+    /**
+     * Speech through the glasses mic measures RMS 100–1000 (mostly 200–600) and their silence about 1, so 700
+     * took the softer half of a sentence for a pause and stopped mid-question.
+     */
+    private val speechRms: Double = 150.0,
     private val silenceAfterSpeechMs: Int = 1_200,
     private val noSpeechMs: Int = 5_000,
     private val maxMs: Int = 10_000,
