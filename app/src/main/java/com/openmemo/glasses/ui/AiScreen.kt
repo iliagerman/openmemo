@@ -46,14 +46,17 @@ import java.util.Locale
 @Composable
 fun AiScreen(app: OpenMemoApp) {
     val items by app.aiInbox.items.collectAsState()
-    val link by app.aiClient.status.collectAsState()
     val listState = rememberLazyListState()
     LaunchedEffect(items.size) { if (items.isNotEmpty()) listState.animateScrollToItem(items.lastIndex) }
 
     Column(Modifier.fillMaxSize()) {
+        // The Agent card below shows the AI service's link, as Who or as Extended.
         ScreenHeader("AI") {
-            AiLinkChip(link.state)
             IconButton(onClick = { app.aiInbox.clear() }) { Icon(Icons.Default.DeleteSweep, "Clear history", tint = TextMuted) }
+        }
+        val openPage = LocalOpenSettingsPage.current
+        Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+            AgentStatusCard(app, onClick = { openPage?.invoke(SettingsPage.AI_SERVICE) })
         }
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
