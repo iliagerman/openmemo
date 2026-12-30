@@ -171,7 +171,7 @@ private fun rememberGlassesApply(app: OpenMemoApp): GlassesApply {
 private fun ApplyResult(apply: GlassesApply) {
     val text = apply.result ?: return
     val color = when {
-        text.startsWith("Acknowledged") -> Accent
+        text.startsWith("Acknowledged") -> OkGreen
         text == "Sending…" -> TextMuted
         else -> WarnAmber
     }
@@ -737,7 +737,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
             val (line, color) = when (model.state) {
                 CommandModelState.NOT_INSTALLED -> "Off: the model isn't installed. Only the exact phrases work." to WarnAmber
                 CommandModelState.LOADING -> "Loading the model…" to TextMuted
-                CommandModelState.READY -> "On: the model decides between a command and the AI." to Accent
+                CommandModelState.READY -> "On: the model decides between a command and the AI." to OkGreen
                 CommandModelState.FAILED -> "Off: the model failed (${model.error}). Only the exact phrases work." to DangerRed
             }
             Text(line, color = color, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -972,7 +972,7 @@ private fun CloudKeyField(app: OpenMemoApp, provider: SpeechProvider) {
     val (text, color) = when {
         !hasKey -> "No key saved yet" to TextMuted
         check == null -> "Checking the key…" to TextMuted
-        check == "" -> "Key works ✓" to Accent
+        check == "" -> "Key works ✓" to OkGreen
         else -> check!! to DangerRed
     }
     Text(text, color = color, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))

@@ -122,7 +122,7 @@ private fun GlassesCard(app: OpenMemoApp) {
 
 @Composable
 fun ConnectionChip(state: ConnectionState) = when (state) {
-    ConnectionState.CONNECTED -> StatusChip("Connected", Accent, showDot = true)
+    ConnectionState.CONNECTED -> StatusChip("Connected", OkGreen, showDot = true)
     ConnectionState.CONNECTING, ConnectionState.PROBING -> StatusChip("Connecting…", WarnAmber, showDot = true)
     ConnectionState.ERROR -> StatusChip("Error", DangerRed, showDot = true)
     ConnectionState.DISCONNECTED -> StatusChip("Disconnected", TextMuted, showDot = true)
@@ -130,7 +130,7 @@ fun ConnectionChip(state: ConnectionState) = when (state) {
 
 @Composable
 fun AiLinkChip(state: AiLinkState) = when (state) {
-    AiLinkState.ONLINE -> StatusChip(state.label, Accent, showDot = true)
+    AiLinkState.ONLINE -> StatusChip(state.label, OkGreen, showDot = true)
     AiLinkState.CONNECTING, AiLinkState.OFFLINE -> StatusChip(state.label, WarnAmber, showDot = true)
     AiLinkState.UNAUTHORIZED -> StatusChip(state.label, DangerRed, showDot = true)
     AiLinkState.OFF -> StatusChip(state.label, TextMuted)
