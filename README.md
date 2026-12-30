@@ -388,8 +388,8 @@ The **Device** tab holds what the glasses show, as the official app's Device tab
 - **Status area:** the clock style and the date and time formats. OpenMemo also sets the glasses' clock on connect.
 - **Component area:** choose which built-in card opens when you raise your head, and show, hide or reorder up to
   four cards, and whether the function menu's entry follows them. You can put News first and still open on Calendar.
-  Edit the phone draft, connect, then tap **Apply to glasses** to replace the native card list. An acknowledgement
-  confirms receipt; the glasses do not report the dashboard order back.
+  Each change goes to the connected glasses at once. The glasses don't report their cards, so the first change
+  replaces them with OpenMemo's list.
 - **Display:** wake on head-up, brightness, auto brightness, image height and distance (live preview on the lens),
   screen-on time, and eco mode (dimmer, no wake word), in which one side of the display can be turned off.
 

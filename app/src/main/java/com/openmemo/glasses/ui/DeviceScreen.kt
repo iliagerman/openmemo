@@ -66,11 +66,11 @@ fun DeviceScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
             Box(Modifier.entrance(0)) { GlassesCard(app) }
             ActiveRecordingCard(app, Modifier.entrance(1), onClick = { onOpenTab(AppTab.RECORD) })
             Column(Modifier.entrance(2)) {
-                key(link.state, link.deviceAddress) {
-                    QuickMenuSettings(app, link)
-                    StatusAreaSettings(app)
-                    DashboardSettings(app, connected, settings.dashboardDraft)
-                }
+                // Quick Launch starts over with each connection (its slots are read from the glasses). The others
+                // stay put: rebuilding them would cancel a change still on its way.
+                key(link.state, link.deviceAddress) { QuickMenuSettings(app, link) }
+                StatusAreaSettings(app)
+                DashboardSettings(app, connected, settings.dashboardDraft)
                 DeviceDisplaySettings(app)
             }
             Spacer(Modifier.height(12.dp))

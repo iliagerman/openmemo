@@ -86,47 +86,41 @@ internal fun QuickMenuSettings(app: OpenMemoApp, link: GlassesStatus) {
 
 @Composable
 internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: DashboardLayout) {
-    val scope = rememberCoroutineScope()
-    var sending by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf("") }
+    val apply = rememberGlassesApply(app)
+    // Each change goes to the glasses at once, as in the official app.
     fun edit(layout: DashboardLayout) {
-        result = ""
         app.settingsStore.update { it.copy(dashboardDraft = layout) }
+        apply.send(MemoProtocol.setDashboardCards(layout))
     }
     SectionLabel("Component area")
     GroupCard {
-        Text("Phone draft. Apply replaces the Home card list on the connected glasses. OpenMemo cannot read that list back.",
-            color = TextMuted, fontSize = 13.sp)
-        ChoiceRow("Wake card", draft.order, draft.selected, { it.label }, enabled = !sending) { edit(draft.copy(selected = it)) }
+        ChoiceRow("Wake card", draft.order, draft.selected, { it.label }, enabled = connected) { edit(draft.copy(selected = it)) }
         val cards = draft.order + DashboardCard.entries.filterNot { it in draft.order }
         cards.forEach { card ->
             RowDivider()
             val index = draft.order.indexOf(card)
             SettingRow(card.label, if (index >= 0) "Position ${index + 1}" else "Hidden") {
-                if (index > 0) IconButton(enabled = !sending, onClick = { edit(draft.move(card, -1)) }) {
+                if (index > 0) IconButton(enabled = connected, onClick = { edit(draft.move(card, -1)) }) {
                     Icon(Icons.Default.ArrowUpward, "Move ${card.label} up")
                 }
-                if (index in 0 until draft.order.lastIndex) IconButton(enabled = !sending, onClick = { edit(draft.move(card, 1)) }) {
+                if (index in 0 until draft.order.lastIndex) IconButton(enabled = connected, onClick = { edit(draft.move(card, 1)) }) {
                     Icon(Icons.Default.ArrowDownward, "Move ${card.label} down")
                 }
-                Switch(checked = index >= 0, enabled = !sending && (if (index >= 0) draft.order.size > 1 else draft.order.size < 4),
+                Switch(checked = index >= 0, enabled = connected && (if (index >= 0) draft.order.size > 1 else draft.order.size < 4),
                     onCheckedChange = { show -> edit(if (show) draft.show(card) else draft.hide(card)) })
             }
         }
         RowDivider()
         SwitchRow(
             "Show function menu entry", draft.menuEntry,
-            subtitle = "After the cards. When off, a triple-click on Home still opens the menu.", enabled = !sending
+            subtitle = "After the cards. When off, a triple-click on Home still opens the menu.", enabled = connected
         ) { on -> edit(draft.copy(menuEntry = on)) }
-        Button(enabled = connected && !sending, onClick = {
-            sending = true
-            result = "Sending…"
-            scope.launch {
-                result = settingReply(app.transport.sendAckTracked(MemoProtocol.setDashboardCards(draft)))
-                sending = false
-            }
-        }) { Text("Apply to glasses") }
-        if (!connected || result.isNotEmpty()) Text(if (connected) result else "Connect to apply this draft.", color = TextMuted, fontSize = 12.sp)
+        Text(
+            if (connected) "The glasses don't report their cards, so the first change here replaces them with this list."
+            else "Connect the glasses to change the cards.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)
+        )
+        ApplyResult(apply)
     }
 }
 
