@@ -1,6 +1,7 @@
 package com.openmemo.glasses.protocol
 
 import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.Eye
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -43,5 +44,14 @@ internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = tru
         autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness,
         headSensitivity = (obj.opt("head_sens") as? Int)?.takeIf { stock && it in 0..4 }?.let { it + 1 } ?: headSensitivity,
         clock24h = (obj.opt("tf") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: clock24h
-    )
+    ).withEcoStatus(obj, stock)
+}
+
+/** `psm` is eco mode; `sdm` is monocular display, 0 = both sides, else the [Eye] id of the side left on. */
+private fun AppSettings.withEcoStatus(obj: JSONObject, stock: Boolean): AppSettings {
+    if (!stock) return this
+    val eco = (obj.opt("psm") as? Int)?.takeIf { it in 0..1 }?.let { it == 1 } ?: ecoMode
+    val side = (obj.opt("sdm") as? Int)?.takeIf { it in 0..2 } ?: return copy(ecoMode = eco)
+    val eye = Eye.entries.firstOrNull { it.id == side }
+    return copy(ecoMode = eco, monocular = eye != null, monocularEye = eye ?: monocularEye)
 }

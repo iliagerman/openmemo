@@ -117,6 +117,15 @@ object MemoProtocol {
      */
     fun setHeadSensitivity(level: Int) = DataPackage(SVC_SYSTEM, 0x6B, listOf(TlvField.int8(level.coerceIn(1, 5) - 1)))
 
+    /**
+     * Eco mode (0x01 / 0x2A), read back as `psm`. The official app follows it with the wake word: off when eco
+     * turns on, back on when it turns off, then monocular display off. **HCI capture** on 1.0.4.127.
+     */
+    fun setEcoMode(on: Boolean) = DataPackage(SVC_SYSTEM, 0x2A, listOf(TlvField.int8(if (on) 1 else 0)))
+
+    /** Monocular display (0x01 / 0x2B): null = both sides, else the side left on. Read back as `sdm`. **HCI capture** */
+    fun setMonocular(eye: com.openmemo.glasses.data.Eye?) = DataPackage(SVC_SYSTEM, 0x2B, listOf(TlvField.int8(eye?.id ?: 0)))
+
     /** Seconds the screen stays on, 5..20 (0x01 / 0x16). */
     fun setScreenOnTime(seconds: Int) = DataPackage(SVC_SYSTEM, 0x16, listOf(TlvField.int8(seconds.coerceIn(5, 20))))
 

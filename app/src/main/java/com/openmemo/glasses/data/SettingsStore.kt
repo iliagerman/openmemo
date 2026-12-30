@@ -102,6 +102,11 @@ enum class AppTab(val label: String) {
     MORE("More")
 }
 
+/** The side the display stays on in monocular display, by firmware id (0x01/0x2B; 0 = both). */
+enum class Eye(val id: Int, val label: String) {
+    LEFT(2, "Left eye"), RIGHT(1, "Right eye")
+}
+
 data class TeleprompterScript(
     val id: String,
     val title: String,
@@ -244,7 +249,13 @@ data class AppSettings(
     val screenOnTimeSec: Int = 10,
 
     /** How far a head turn picks a Quick Launch slot, 1 (low) to 5 (high), as the official app counts. */
-    val headSensitivity: Int = 4
+    val headSensitivity: Int = 4,
+
+    /** Eco mode: the glasses dim and drop the wake word to save battery (read back as `psm`). */
+    val ecoMode: Boolean = false,
+    /** In eco mode, one side of the display only (read back as `sdm`), and which side. */
+    val monocular: Boolean = false,
+    val monocularEye: Eye = Eye.LEFT
 ) {
     companion object {
         /** Speech in more than one language: recognise whichever the user speaks. */
@@ -432,7 +443,10 @@ class SettingsStore(context: Context) {
             screenHeight = prefs.getInt("screen_height_v1", d.screenHeight),
             screenDistance = prefs.getInt("screen_distance_v1", d.screenDistance),
             screenOnTimeSec = prefs.getInt("screen_on_time_v1", d.screenOnTimeSec),
-            headSensitivity = prefs.getInt("head_sens_v1", d.headSensitivity)
+            headSensitivity = prefs.getInt("head_sens_v1", d.headSensitivity),
+            ecoMode = prefs.getBoolean("eco_mode_v1", d.ecoMode),
+            monocular = prefs.getBoolean("monocular_v1", d.monocular),
+            monocularEye = Eye.entries.firstOrNull { it.name == prefs.getString("monocular_eye_v1", null) } ?: d.monocularEye
         )
     }
 
@@ -524,6 +538,9 @@ class SettingsStore(context: Context) {
             putInt("screen_distance_v1", s.screenDistance)
             putInt("screen_on_time_v1", s.screenOnTimeSec)
             putInt("head_sens_v1", s.headSensitivity)
+            putBoolean("eco_mode_v1", s.ecoMode)
+            putBoolean("monocular_v1", s.monocular)
+            putString("monocular_eye_v1", s.monocularEye.name)
             apply()
         }
     }

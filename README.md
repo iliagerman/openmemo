@@ -390,8 +390,8 @@ The **Device** tab holds what the glasses show, as the official app's Device tab
   four cards, and whether the function menu's entry follows them. You can put News first and still open on Calendar.
   Edit the phone draft, connect, then tap **Apply to glasses** to replace the native card list. An acknowledgement
   confirms receipt; the glasses do not report the dashboard order back.
-- **Display:** wake on head-up, brightness, auto brightness, image height and distance (live preview on the lens)
-  and screen-on time.
+- **Display:** wake on head-up, brightness, auto brightness, image height and distance (live preview on the lens),
+  screen-on time, and eco mode (dimmer, no wake word), in which one side of the display can be turned off.
 
 Settings → Glasses:
 - **Pairing:** the paired glasses, **Unpair glasses** (to use them with another phone, or pair them again: OpenMemo

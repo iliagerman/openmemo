@@ -1,6 +1,7 @@
 package com.openmemo.glasses.protocol
 
 import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.Eye
 import com.openmemo.glasses.data.GlassesShortcut
 import com.openmemo.glasses.ui.changeQuickMenuSlot
 import kotlinx.coroutines.runBlocking
@@ -105,6 +106,21 @@ class NativeSettingsTests {
         assertEquals(true, AppSettings(clock24h = true).withDisplayStatus(JSONObject("""{"tf":2}""")).clock24h)
         val stock = JSONObject(javaClass.getResource("/native-settings/stock-status.json")!!.readText())
         assertEquals(true, AppSettings(dateDayFirst = true).withDisplayStatus(stock).dateDayFirst)
+    }
+
+    @Test fun ecoAndMonocularSendWhatTheOfficialAppSends_andReadBack() {
+        // HCI capture, firmware 1.0.4.127: 2A on/off; 2B 2 = left (the default), 1 = right, 0 = both sides.
+        assertEquals(listOf(0x2A, 1), MemoProtocol.setEcoMode(true).let { listOf(it.commandId, it.bodyFields.single().asUint8()) })
+        assertEquals(listOf(2, 1, 0), listOf(Eye.LEFT, Eye.RIGHT, null).map { MemoProtocol.setMonocular(it).bodyFields.single().asUint8() })
+        assertEquals(0x2B, MemoProtocol.setMonocular(null).commandId)
+        val read = AppSettings().withDisplayStatus(JSONObject("""{"psm":1,"sdm":1}"""))
+        assertEquals(listOf(true, true), listOf(read.ecoMode, read.monocular))
+        assertEquals(Eye.RIGHT, read.monocularEye)
+        val bothSides = read.withDisplayStatus(JSONObject("""{"psm":1,"sdm":0}"""))
+        assertEquals(false, bothSides.monocular)
+        assertEquals(Eye.RIGHT, bothSides.monocularEye) // remembered for the next time it's turned on
+        assertEquals(read, read.withDisplayStatus(JSONObject("""{"psm":3,"sdm":7}""")))
+        assertEquals(read, read.withDisplayStatus(JSONObject("""{"psm":0,"sdm":0}"""), stock = false))
     }
 
     @Test fun changingOneSlotPreservesOtherReportedIdsAndRequiresReadback() = runBlocking {

@@ -64,6 +64,8 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x0E` | Int8 1..10 | Screen brightness |
 | `0x0F` | Int8 0/1 | Auto brightness |
 | `0x10` | Int8 0/1 | Wear detection |
+| `0x2A` | Int8 0/1 | Eco mode, read back as `psm`. The official app follows it with the wake word (`0x38`): 0 when eco turns on; 1, then `0x2B` 0, when it turns off. **HCI capture** on 1.0.4.127 |
+| `0x2B` | Int8 0..2 | Monocular display (offered in eco mode): 0 both sides, 1 right eye, 2 left eye (the official app's default). Read back as `sdm`. **HCI capture** on 1.0.4.127 |
 | `0x2D` | Int8 0/1 + Bytes (glasses → phone) | Glasses put on (1) / taken off (0) |
 | `0x32` | Int8 0/1 | Long recording ("Memo Memory") on/off **verified**; open the audio channel first |
 | `0x3C` | Int8 0/1 (glasses → phone) | Long recording actually running **verified** |

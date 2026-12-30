@@ -18,6 +18,7 @@ import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.bluetooth.GlassesStatus
 import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.Eye
 import com.openmemo.glasses.data.GlassesShortcut
 import com.openmemo.glasses.protocol.*
 import kotlinx.coroutines.launch
@@ -187,7 +188,33 @@ internal fun DeviceDisplaySettings(app: OpenMemoApp) {
         }
         RowDivider()
         DisplaySliders(app)
+        RowDivider()
+        EcoSettings(app, apply)
         ApplyResult(apply)
+    }
+}
+
+/** Eco mode and, within it, monocular display, sent as the official app sends them. */
+@Composable
+private fun EcoSettings(app: OpenMemoApp, apply: GlassesApply) {
+    val s by app.settingsStore.settings.collectAsState()
+    SwitchRow("Eco mode", s.ecoMode, subtitle = "Dims the display and turns off the wake word to save battery") { on ->
+        app.settingsStore.update { it.copy(ecoMode = on, monocular = it.monocular && on) }
+        // Back off, the wake word returns to its own setting (Settings → Glasses), not simply on.
+        if (on) apply.send(MemoProtocol.setEcoMode(true), MemoProtocol.setKwsWakeupEnabled(false))
+        else apply.send(MemoProtocol.setEcoMode(false), MemoProtocol.setKwsWakeupEnabled(s.kwsWakeup), MemoProtocol.setMonocular(null))
+    }
+    if (!s.ecoMode) return
+    RowDivider()
+    SwitchRow("Monocular display", s.monocular, subtitle = "Turns one side off to save more") { on ->
+        app.settingsStore.update { it.copy(monocular = on) }
+        apply.send(MemoProtocol.setMonocular(if (on) s.monocularEye else null))
+    }
+    if (!s.monocular) return
+    RowDivider()
+    ChoiceRow("Side that stays on", Eye.entries, s.monocularEye, label = { it.label }) { eye ->
+        app.settingsStore.update { it.copy(monocularEye = eye) }
+        apply.send(MemoProtocol.setMonocular(eye))
     }
 }
 
