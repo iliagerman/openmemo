@@ -385,7 +385,7 @@ The **Device** tab holds what the glasses show, as the official app's Device tab
   turn has to go (head movement sensitivity). OpenMemo reads the
   three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the
   other two. Reconnecting does not overwrite the menu.
-- **Status area:** the clock style.
+- **Status area:** the clock style and the date and time formats. OpenMemo also sets the glasses' clock on connect.
 - **Component area:** choose which built-in card opens when you raise your head, and show, hide or reorder up to
   four cards. You can put News first and still open on Calendar. Edit the phone draft, connect, then tap **Apply to
   glasses** to replace the native card list. An acknowledgement confirms receipt; the glasses do not report the

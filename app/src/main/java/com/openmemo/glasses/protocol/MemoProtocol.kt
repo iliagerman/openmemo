@@ -33,6 +33,25 @@ object MemoProtocol {
     fun queryDeviceInfo() = DataPackage(SVC_SYSTEM, 0x02, emptyList())
     fun queryDeviceStatus() = DataPackage(SVC_SYSTEM, 0x06, emptyList())
 
+    /**
+     * Sets the glasses' clock (0x01 / 0x03), with how they show it. As the official app sends it on connect and
+     * when a format changes (**HCI capture** on 1.0.4.127): the local wall-clock time as Unix seconds, 1 for a
+     * 24-hour clock, 1 for day-first dates, then three fields it always sends the same, copied as they are.
+     */
+    fun syncTime(nowMs: Long, zone: java.util.TimeZone, clock24h: Boolean, dateDayFirst: Boolean) = DataPackage(
+        SVC_SYSTEM, 0x03, listOf(
+            TlvField.timestamp((nowMs + zone.getOffset(nowMs)) / 1000),
+            TlvField.int8(if (clock24h) 1 else 0),
+            TlvField.int8(if (dateDayFirst) 1 else 0),
+            TlvField.int8(1),
+            TlvField.int16(240),
+            TlvField.string(OFFICIAL_APP_VERSION)
+        )
+    )
+
+    /** The client the official app names in its time sync; the meaning to the firmware is unknown, so it's kept. */
+    private const val OFFICIAL_APP_VERSION = "android-V1.3.87"
+
     /** Keepalive heartbeat (0x01 / 0x7B). */
     fun heartbeat() = DataPackage(SVC_SYSTEM, 0x7B, emptyList())
 
@@ -196,10 +215,14 @@ object MemoProtocol {
 
     // --- Dashboard / Wake Screen (SVC_DASHBOARD = 0x02) ---
 
-    /** Time style on wake screen: 1, 2, or 3 (0x02 / 0x01). */
-    fun setDashboardTimeStyle(style: Int) = DataPackage(
-        SVC_DASHBOARD, 0x01, listOf(TlvField.int8(style.coerceIn(1, 3)))
-    )
+    /**
+     * The clock style on the glasses' Home screen ([ClockStyle] id). The official app sends 0x02/0x01, then
+     * 0x02/0x02, with the same id (**HCI capture** on 1.0.4.127); the glasses don't report it back.
+     */
+    fun setDashboardTimeStyle(style: Int): List<DataPackage> {
+        val id = TlvField.int8(style.coerceIn(1, 4))
+        return listOf(DataPackage(SVC_DASHBOARD, 0x01, listOf(id)), DataPackage(SVC_DASHBOARD, 0x02, listOf(id)))
+    }
 
     /** Select a built-in Home card independently of its place in the visible order (stock 1.0.4.83). */
     fun setDashboardCards(layout: DashboardLayout) = DataPackage(

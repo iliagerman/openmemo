@@ -20,11 +20,14 @@ import kotlinx.coroutines.launch
 internal class GlassesApply(private val app: OpenMemoApp, private val scope: CoroutineScope) {
     var result by mutableStateOf<String?>(null)
 
-    fun send(pkg: DataPackage) {
+    /** Sends [pkgs] in order, stopping at the first the glasses don't acknowledge. */
+    fun send(vararg pkgs: DataPackage) {
         scope.launch {
             result = "Sending…"
-            val ack = app.transport.sendAckTracked(pkg, waitAck = true, timeoutMs = 3000L)
-            result = settingReply(ack)
+            for (pkg in pkgs) {
+                result = settingReply(app.transport.sendAckTracked(pkg, waitAck = true, timeoutMs = 3000L))
+                if (!result!!.startsWith("Acknowledged")) break
+            }
         }
     }
 }

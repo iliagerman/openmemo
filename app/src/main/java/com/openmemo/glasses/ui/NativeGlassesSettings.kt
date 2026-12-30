@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.bluetooth.GlassesStatus
+import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.GlassesShortcut
 import com.openmemo.glasses.protocol.*
 import kotlinx.coroutines.launch
@@ -142,12 +143,28 @@ private fun HeadSensitivity(app: OpenMemoApp) {
 internal fun StatusAreaSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
     val apply = rememberGlassesApply(app)
+    fun syncTime(next: AppSettings) =
+        apply.send(MemoProtocol.syncTime(System.currentTimeMillis(), java.util.TimeZone.getDefault(), next.clock24h, next.dateDayFirst))
     SectionLabel("Status area")
     GroupCard {
-        ChoiceRow("Clock style", listOf(1, 2, 3), s.dashboardTimeStyle, label = { listOf("Minimal", "Standard", "Detailed")[it - 1] }) { v ->
-            app.settingsStore.update { it.copy(dashboardTimeStyle = v) }
-            apply.send(MemoProtocol.setDashboardTimeStyle(v))
+        // The glasses don't report their clock style, so until one is picked here it isn't shown.
+        ChoiceRow<ClockStyle?>("Clock style", ClockStyle.entries, ClockStyle.byId(s.dashboardTimeStyle), label = { it?.label ?: "Not set here" }) { v ->
+            if (v == null) return@ChoiceRow
+            app.settingsStore.update { it.copy(dashboardTimeStyle = v.id) }
+            apply.send(*MemoProtocol.setDashboardTimeStyle(v.id).toTypedArray())
         }
+        RowDivider()
+        ChoiceRow("Date format", listOf(false, true), s.dateDayFirst, label = { if (it) "DD/MM" else "MM/DD" }) { v ->
+            app.settingsStore.update { it.copy(dateDayFirst = v) }
+            syncTime(s.copy(dateDayFirst = v))
+        }
+        RowDivider()
+        ChoiceRow("Time format", listOf(true, false), s.clock24h, label = { if (it) "24-hour" else "12-hour" }) { v ->
+            app.settingsStore.update { it.copy(clock24h = v) }
+            syncTime(s.copy(clock24h = v))
+        }
+        Text("Date and time format go out with the time, which OpenMemo also sets on connect.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
         ApplyResult(apply)
     }
 }

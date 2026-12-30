@@ -74,6 +74,39 @@ class NativeSettingsTests {
         assertEquals(2, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject("""{"head_sens":3}"""), stock = false).headSensitivity)
     }
 
+    @Test fun theTimeSyncMatchesTheOfficialAppsPacket() {
+        // 10:01:11 PST on 2026-12-30 with DD/MM and a 24-hour clock (HCI capture, firmware 1.0.4.127).
+        val pkg = MemoProtocol.syncTime(1_798_653_671_714L, java.util.TimeZone.getTimeZone("America/Los_Angeles"), clock24h = true, dateDayFirst = true)
+        assertEquals(0x01 to 0x03, pkg.serviceId to pkg.commandId)
+        val f = pkg.bodyFields
+        assertEquals(6, f.size)
+        assertEquals(TlvType.TIMESTAMP.code, f[0].type)
+        assertEquals(listOf(0x6b, 0x34, 0xd6, 0x67), f[0].value.map { it.toInt() and 0xFF }) // local time as Unix seconds
+        assertEquals(listOf(1, 1, 1), f.subList(1, 4).map { it.asUint8() })
+        assertEquals(listOf(0, 240), f[4].value.map { it.toInt() and 0xFF })
+        assertEquals("android-V1.3.87", f[5].asUtf8())
+        // 12-hour, month first: the official app's MM/DD, 12-hour packet.
+        val other = MemoProtocol.syncTime(1_798_653_687_787L, java.util.TimeZone.getTimeZone("America/Los_Angeles"), clock24h = false, dateDayFirst = false)
+        assertEquals(listOf(0, 0), other.bodyFields.subList(1, 3).map { it.asUint8() })
+    }
+
+    @Test fun clockStylesGoOutTwice_inTheOfficialAppsOrder() {
+        assertEquals(listOf(4, 3, 1, 2), ClockStyle.entries.map { it.id })
+        val sent = MemoProtocol.setDashboardTimeStyle(ClockStyle.ANALOG.id)
+        assertEquals(listOf(0x02 to 0x01, 0x02 to 0x02), sent.map { it.serviceId to it.commandId })
+        assertEquals(listOf(1, 1), sent.map { it.bodyFields.single().asUint8() })
+        assertNull(ClockStyle.byId(0)) // none set from OpenMemo yet
+        assertNull(ClockStyle.byId(99))
+    }
+
+    @Test fun theClockFormatReadsBack_theDateFormatDoesNot() {
+        assertEquals(false, AppSettings(clock24h = true).withDisplayStatus(JSONObject("""{"tf":0}""")).clock24h)
+        assertEquals(true, AppSettings(clock24h = false).withDisplayStatus(JSONObject("""{"tf":1}""")).clock24h)
+        assertEquals(true, AppSettings(clock24h = true).withDisplayStatus(JSONObject("""{"tf":2}""")).clock24h)
+        val stock = JSONObject(javaClass.getResource("/native-settings/stock-status.json")!!.readText())
+        assertEquals(true, AppSettings(dateDayFirst = true).withDisplayStatus(stock).dateDayFirst)
+    }
+
     @Test fun changingOneSlotPreservesOtherReportedIdsAndRequiresReadback() = runBlocking {
         suspend fun apply(reply: DataPackage?, readback: DataPackage?): Pair<List<DataPackage>, String> {
             val requests = mutableListOf<DataPackage>()

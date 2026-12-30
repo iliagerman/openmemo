@@ -281,7 +281,13 @@ class GlassesTransport(
             )
 
             // Query device status and preload the glyphs the app's language writes with
-            sendNoWait(MemoProtocol.queryDeviceStatus())
+            // Then set their clock: the time sync carries the clock and date formats, and whether the clock is
+            // 24-hour is only known once the settings are read.
+            scope.launch {
+                sendAckTracked(MemoProtocol.queryDeviceStatus())
+                val s = settingsStore.settings.value
+                sendNoWait(MemoProtocol.syncTime(System.currentTimeMillis(), java.util.TimeZone.getDefault(), s.clock24h, s.dateDayFirst))
+            }
             if (settingsStore.settings.value.autoUploadLanguageGlyphs) {
                 uploadLanguageGlyphPack()
             }

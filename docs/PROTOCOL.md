@@ -57,6 +57,7 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 |---|---|---|
 | `0x01` | – | Main-channel probe (send first after connecting) **verified** |
 | `0x06` | No fields → String containing JSON | Read settings. `hd_feature` is a **string** containing three Quick Menu IDs, e.g. `"[1,4,3]"`. `bat`, `brt`, `autobrt`, `pos`, `dist` and `light_ut` report battery and display state. The reply also carries `lang`, the glasses' own menu language (see `0x08`), and `font`. Tested offline on stock 1.0.4.83. |
+| `0x03` | Timestamp + Int8 + Int8 + Int8 1 + Int16 240 + String | Set the clock: local wall-clock time as Unix seconds (no time zone), 1 = 24-hour clock (read back as `tf`), 1 = day-first dates, then three fields the official app always sends the same (OpenMemo copies them, including its client string `android-V1.3.87`). Sent on connect and when a format changes. **HCI capture** on 1.0.4.127 |
 | `0x08` | Int8 0..10 | Menu language: the position in the official app's language list, from 0 — Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Italian, Russian, Portuguese. **verified** by HCI capture of the official app on 1.0.4.127 (Spanish 7, English 2, German 5, each ACKed). The official app also sends it on every connect. |
 | `0x0A` | Int8 0..8 | Image height |
 | `0x0B` | Int8 0..8 | Image distance, 1.0 m + 0.5 m per step |
@@ -84,7 +85,7 @@ Shortcut ids: 0 Ask AI, 1 Recorder, 2 Teleprompter, 3 Translate, 4 Play/pause, 5
 
 | Cmd | Payload | Meaning |
 |---|---|---|
-| `0x01` / `0x02` | Int8 | Clock preset. Both reach the stock style writer on 1.0.4.83. `0x02` is not timestamp sync. |
+| `0x01` / `0x02` | Int8 | Clock style. Both reach the stock style writer on 1.0.4.83. `0x02` is not timestamp sync. The official app sends `0x01` then `0x02` with the same id; its four styles, in order, are 4 (outline), 3 (bold, with card icons), 1 (analog) and 2 (segment) (**HCI capture** on 1.0.4.127). Not read back. |
 | `0x07` | Int8 wake card + JSON `[]` + JSON ordered IDs | Replace visible cards and select one independently of position. The firmware stores the order and selection separately. Tested offline against the stock handlers and launcher with simulated storage, not a physical reboot. |
 | `0x08` | Int8 slot + JSON `[{"id","ti","ts","c"}]` | Calendar events (≤ 15); slot 2 + `[]` clears notifications **verified** |
 | `0x08` | Int8 `6` + JSON `[{"c","id","src","t"}]` + Int8 `1` | News card: headline, positive id, source, time; the official app sends ≤ 3 **ACK verified** |

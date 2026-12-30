@@ -127,7 +127,15 @@ data class AppSettings(
     val recordingLed: Boolean = true,
     val audioMute: Boolean = false,
     val autoVolume: Boolean = true,
-    val dashboardTimeStyle: Int = 1,
+    /**
+     * The clock style last set from OpenMemo, by firmware id ([com.openmemo.glasses.protocol.ClockStyle]); 0 until
+     * one is picked here. The glasses don't report theirs.
+     */
+    val dashboardTimeStyle: Int = 0,
+    /** The glasses' clock: 24-hour (read back as `tf`) or 12-hour. */
+    val clock24h: Boolean = true,
+    /** The glasses' date: day first (DD/MM) or month first (MM/DD). The glasses don't report it. */
+    val dateDayFirst: Boolean = false,
     val mediaDynamicDashboard: Boolean = true,
     val morningMemoEnabled: Boolean = false,
 
@@ -342,6 +350,8 @@ class SettingsStore(context: Context) {
             audioMute = prefs.getBoolean("audio_mute", d.audioMute),
             autoVolume = prefs.getBoolean("auto_volume", d.autoVolume),
             dashboardTimeStyle = prefs.getInt("dash_time_style", d.dashboardTimeStyle),
+            clock24h = prefs.getBoolean("clock_24h_v1", d.clock24h),
+            dateDayFirst = prefs.getBoolean("date_day_first_v1", d.dateDayFirst),
             mediaDynamicDashboard = prefs.getBoolean("media_dyn_dash", d.mediaDynamicDashboard),
             morningMemoEnabled = prefs.getBoolean("morning_memo", d.morningMemoEnabled),
             dashboardDraft = prefs.getString("dashboard_draft_v1", null)?.let { raw ->
@@ -442,6 +452,8 @@ class SettingsStore(context: Context) {
             putBoolean("audio_mute", s.audioMute)
             putBoolean("auto_volume", s.autoVolume)
             putInt("dash_time_style", s.dashboardTimeStyle)
+            putBoolean("clock_24h_v1", s.clock24h)
+            putBoolean("date_day_first_v1", s.dateDayFirst)
             putBoolean("media_dyn_dash", s.mediaDynamicDashboard)
             putBoolean("morning_memo", s.morningMemoEnabled)
             putString("dashboard_draft_v1", s.dashboardDraft.toJson())

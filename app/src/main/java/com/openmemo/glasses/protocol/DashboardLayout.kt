@@ -3,6 +3,16 @@ package com.openmemo.glasses.protocol
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** The clock styles in the official app's order, by firmware id, named for what they look like. */
+enum class ClockStyle(val id: Int, val label: String) {
+    OUTLINE(4, "Outline"), BOLD(3, "Bold, with card icons"), ANALOG(1, "Analog"), SEGMENT(2, "Segment");
+
+    companion object {
+        /** The style with [id], or null when none was set from OpenMemo (0). */
+        fun byId(id: Int) = entries.firstOrNull { it.id == id }
+    }
+}
+
 /**
  * Home cards by firmware id. The firmware draws 10 and 11 the same (`cstyle_sche`); the official app sends
  * Calendar as 11 on 1.0.4.127, so OpenMemo does too, and still reads 10 from drafts saved before.
