@@ -20,8 +20,10 @@ import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.service.GlassesForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,7 +97,7 @@ class VoiceAiEngine(
                 val wait = if (routedBtMic) "One moment…" else listeningHint
                 if (fromGlassesButton) {
                     transport.sendAckTracked(MemoProtocol.voiceAiClose(), waitAck = false)
-                    transport.showTextOnGlasses(wait ?: "Listening…", promptHeader, useNotificationChannel = true)
+                    holdBanner(wait ?: "Listening…", promptHeader)
                 } else {
                     showListening(promptHeader, wait)
                 }
@@ -104,7 +106,7 @@ class VoiceAiEngine(
                 scope.launch {
                     if (fromGlassesButton) {
                         beep()
-                        transport.showTextOnGlasses(listeningHint ?: "Listening…", promptHeader, useNotificationChannel = true)
+                        holdBanner(listeningHint ?: "Listening…", promptHeader)
                     } else {
                         showListening(promptHeader, listeningHint)
                     }
@@ -300,6 +302,7 @@ class VoiceAiEngine(
         if (testPcm != null) cueOnce()
         scope.launch {
             val pcm = testPcm ?: GlassesMicRecorder.recordUtterance(cancel, onLive = { cueOnce() })
+            dropBanner()
             if (cancel.get()) return@launch
             Log.i(TAG, "recorded ${pcm.size / 32} ms; sending to ${s.speechProvider}")
             if (fromGlassesButton) transport.showTextOnGlasses("…", "AI", useNotificationChannel = false)
@@ -390,8 +393,32 @@ class VoiceAiEngine(
         if (showOnGlasses) scope.launch { showMessage(message) }
     }
 
+    /** The pop-up kept on the glasses while a turn waits for the mic and listens; see [holdBanner]. */
+    @Volatile private var bannerJob: Job? = null
+
+    /**
+     * Shows [text] as a pop-up and shows it again every few seconds: the glasses close a pop-up after about
+     * 5 s, and waiting for the mic plus listening often takes longer ("One moment…" went blank before
+     * "Listening…", which then vanished mid-question).
+     */
+    private fun holdBanner(text: String, header: String) {
+        bannerJob?.cancel()
+        bannerJob = scope.launch {
+            while (isActive) {
+                transport.showTextOnGlasses(text, header, useNotificationChannel = true)
+                delay(BANNER_REFRESH_MS)
+            }
+        }
+    }
+
+    private fun dropBanner() {
+        bannerJob?.cancel()
+        bannerJob = null
+    }
+
     /** Releases the recognizer and mic, then runs the turn-end callback once. Main thread. */
     private fun endTurn() {
+        dropBanner()
         turnId++
         recognizer?.let { runCatching { it.stopListening() }; it.destroy() }
         recognizer = null
@@ -411,6 +438,8 @@ class VoiceAiEngine(
     private companion object {
         const val TAG = "OpenMemoVoice"
         const val MAX_LISTEN_MS = 10_000L
+        /** Each re-send redraws the pop-up (a blink), so only as the glasses would close it on their own. */
+        const val BANNER_REFRESH_MS = 5_000L
         const val PAUSE_AFTER_WORDS_MS = 1_200L
         val FEED_REJECTED_ERRORS = setOf(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         val RETRYABLE_ERRORS = setOf(
