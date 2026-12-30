@@ -92,7 +92,8 @@ enum class LongPressAction(val label: String) {
  * bar and More (see [BarLayout]). Settings is reached from every page's header.
  */
 enum class AppTab(val label: String) {
-    HOME("Home"),
+    /** The Device tab; still HOME in saved settings, which name it so. */
+    HOME("Device"),
     DAY("My day"),
     AI("AI"),
     RECORD("Record"),

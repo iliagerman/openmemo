@@ -114,13 +114,13 @@ tested on a Pixel 9a with Android 16.
 
 | Where | What |
 |---|---|
-| **Home** | Glasses status, battery, the agent at a glance (Who answers, speech to text, voice, commands, extended features; tap for Agent Settings), the active recording, what the glasses buttons do |
+| **Device** | The glasses: status, battery, the active recording, and what the glasses show: Quick Launch, Status area (clock), Component area (Home cards) and Display |
 | **On the glasses** | Long-press the temple to talk (commands or the AI); shortcuts panel with your 3 actions |
-| **AI** | History of questions and answers; ask from the glasses |
+| **AI** | The agent at a glance (Who answers, speech to text, voice, commands, extended features; tap for Agent Settings), then the history of questions and answers |
 | **Record** | Meetings and all-day recording |
 | **Prompter** | Scripts for the teleprompter |
 | **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Spotify, your plugins), and your web mini-apps. Hold an app to drag it onto the bar, or drag one up from the bar to put it back. **Settings → App layout** does the same with switches |
-| **Settings** | Glasses, System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
+| **Settings** | Glasses (pairing, temple button, wake word), System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
 
 ### Language
 
@@ -380,6 +380,18 @@ The current line always sits in the glasses' fixed focus box.
 
 ### Glasses settings
 
+The **Device** tab holds what the glasses show, as the official app's Device tab does:
+- **Quick Launch:** the shortcuts panel (turn your head left, keep it centered or turn it right). OpenMemo reads the
+  three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the
+  other two. Reconnecting does not overwrite the menu.
+- **Status area:** the clock style.
+- **Component area:** choose which built-in card opens when you raise your head, and show, hide or reorder up to
+  four cards. You can put News first and still open on Calendar. Edit the phone draft, connect, then tap **Apply to
+  glasses** to replace the native card list. An acknowledgement confirms receipt; the glasses do not report the
+  dashboard order back.
+- **Display:** wake on head-up, brightness, auto brightness, image height and distance (live preview on the lens)
+  and screen-on time.
+
 Settings → Glasses:
 - **Pairing:** the paired glasses, **Unpair glasses** (to use them with another phone, or pair them again: OpenMemo
   disconnects and removes the Bluetooth pairing, like the official app's unpair) and a shortcut to Bluetooth settings.
@@ -387,12 +399,8 @@ Settings → Glasses:
   time. Turn on **Allow a second device for audio**, tap **Start pairing** (the glasses become visible for about a
   minute), then connect to *MemoMind One* from the other device's Bluetooth settings: it uses the glasses' speakers and mic, the phone keeps the display. The list shows the devices the
   glasses remember, with **Forget**.
-- **Shortcuts panel:** reads the three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the other two. Reconnecting does not overwrite the menu.
-- **Wake dashboard:** choose which built-in card opens when you raise your head, and show, hide or reorder up to four cards. You can put News first and still open on Calendar. Edit the phone draft, connect, then tap **Apply to glasses** to replace the native card list. An acknowledgement confirms receipt; the glasses do not report the dashboard order back.
 - **Temple button:** what the long-press does (talk to the AI and voice commands, meeting recording, or next page).
-- **Display:** brightness, auto brightness, image height and distance (live preview on the lens) and
-  screen-on time.
-- **Wake on head-up**, **wear detection** and the dashboard **clock style**.
+- **Wear detection**, the glasses' **wake word** and phone calendar sync.
 
 ## Apps (plugins)
 

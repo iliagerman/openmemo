@@ -1,16 +1,5 @@
 package com.openmemo.glasses.ui
 
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import com.openmemo.glasses.ai.AgentPart
-import com.openmemo.glasses.ai.AgentStatus
-import com.openmemo.glasses.ai.PhoneSpeech
-import com.openmemo.glasses.data.AnswerVoice
-import com.openmemo.glasses.ai.StatusTone
-import com.openmemo.glasses.data.AiBrain
-import com.openmemo.glasses.data.SpeechProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -34,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -60,20 +48,31 @@ import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.ai.AiLinkState
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.data.AppTab
-import com.openmemo.glasses.data.GlassesShortcut
-import com.openmemo.glasses.data.LongPressAction
 import com.openmemo.glasses.service.RecordingKind
 import kotlinx.coroutines.delay
 
+/**
+ * Device: the glasses and everything they show, as in the official app's Device tab. Quick Launch (the
+ * shortcuts panel), the Status area (clock), the Component area (Home cards) and Display.
+ */
 @Composable
-fun HomeScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit, onOpenAgentSettings: () -> Unit) {
+fun DeviceScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
+    val link by app.transport.status.collectAsState()
+    val settings by app.settingsStore.settings.collectAsState()
+    val connected = link.state == ConnectionState.CONNECTED
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("OpenMemo", overline = greeting())
+        ScreenHeader("Device", overline = greeting())
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.entrance(0)) { GlassesCard(app) }
             ActiveRecordingCard(app, Modifier.entrance(1), onClick = { onOpenTab(AppTab.RECORD) })
-            Box(Modifier.entrance(2)) { AgentStatusCard(app, onClick = onOpenAgentSettings, onOpenAi = { onOpenTab(AppTab.AI) }) }
-            Box(Modifier.entrance(3)) { HandsFreeCard(app) }
+            Column(Modifier.entrance(2)) {
+                key(link.state, link.deviceAddress) {
+                    QuickMenuSettings(app, link)
+                    StatusAreaSettings(app)
+                    DashboardSettings(app, connected, settings.dashboardDraft)
+                }
+                DeviceDisplaySettings(app)
+            }
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -136,87 +135,6 @@ fun AiLinkChip(state: AiLinkState) = when (state) {
     AiLinkState.OFF -> StatusChip(state.label, TextMuted)
 }
 
-/**
- * The agent at a glance: who answers, speech to text, the voice, voice commands and the extended features,
- * each with a dot for how it's doing. Tapping it opens Agent Settings, where all five are set up; while an
- * answer is on its way, a line under them opens the AI page.
- */
-@Composable
-private fun AgentStatusCard(app: OpenMemoApp, onClick: () -> Unit, onOpenAi: () -> Unit) {
-    val context = LocalContext.current
-    val settings by app.settingsStore.settings.collectAsState()
-    val link by app.aiClient.status.collectAsState()
-    val model by app.commandClassifier.status.collectAsState()
-    val items by app.aiInbox.items.collectAsState()
-    val pending = items.count { it.pending }
-    val parts = remember(settings, link.state, model.state) {
-        AgentStatus.parts(
-            settings,
-            AgentStatus.Live(
-                link = link.state,
-                commandModel = model.state,
-                agentNotReady = if (settings.aiBrain == AiBrain.SERVICE) null else app.directAi.notReadyReason(),
-                speechKeySaved = app.secretStore.speechApiKey(settings.speechProvider).isNotEmpty(),
-                phoneRecognizer = when (settings.speechProvider) {
-                    SpeechProvider.PHONE -> PhoneSpeech.hasDefaultRecognizer(context)
-                    SpeechProvider.ON_DEVICE -> PhoneSpeech.hasOnDeviceRecognizer(context)
-                    else -> true
-                },
-                phoneVoice = settings.answerVoice != AnswerVoice.PHONE || PhoneSpeech.hasTtsEngine(context)
-            )
-        )
-    }
-    GroupCard(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Agent", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Agent Settings", tint = TextMuted)
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
-            parts.forEach { AgentPartCell(it, Modifier.weight(1f)) }
-        }
-        // What to do about each part that needs it.
-        parts.filter { it.detail != null && (it.tone == StatusTone.WARN || it.tone == StatusTone.ERROR) }.forEach { part ->
-            Text(
-                "${part.name}: ${part.detail}", color = if (part.tone == StatusTone.ERROR) DangerRed else WarnAmber,
-                fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 8.dp)
-            )
-        }
-        if (pending > 0) {
-            RowDivider()
-            Text(
-                "$pending answer${if (pending > 1) "s" else ""} on the way: open AI",
-                color = Accent, fontSize = 13.sp,
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAi).padding(vertical = 12.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AgentPartCell(part: AgentPart, modifier: Modifier) {
-    val color = when (part.tone) {
-        StatusTone.OK -> OkGreen
-        StatusTone.WAIT, StatusTone.WARN -> WarnAmber
-        StatusTone.ERROR -> DangerRed
-        StatusTone.IDLE -> TextFaint
-    }
-    Column(
-        modifier.padding(horizontal = 2.dp).semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.height(5.dp))
-        Text(part.name, color = TextMuted, fontSize = 11.sp, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            part.value, color = if (part.tone == StatusTone.IDLE) TextMuted else TextPrimary,
-            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 14.sp
-        )
-    }
-}
-
 @Composable
 private fun ActiveRecordingCard(app: OpenMemoApp, modifier: Modifier, onClick: () -> Unit) {
     val active by app.recordings.active.collectAsState()
@@ -252,25 +170,6 @@ private fun ActiveRecordingCard(app: OpenMemoApp, modifier: Modifier, onClick: (
                 ) { Text("Stop") }
             }
         }
-    }
-}
-
-/** Explains the phone-free controls, using the user's actual settings. */
-@Composable
-private fun HandsFreeCard(app: OpenMemoApp) {
-    val settings by app.settingsStore.settings.collectAsState()
-    val link by app.transport.status.collectAsState()
-    GroupCard {
-        Text("On your glasses", color = TextPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-        val longPress = when (settings.longPressAction) {
-            LongPressAction.ASK_AI -> "ask the AI. Say \"record meeting\" or \"stop recording\" to control recording"
-            else -> settings.longPressAction.label.lowercase()
-        }
-        Text("• Long-press the temple: $longPress", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        Text(
-            "• Shortcuts panel: " + (link.shortcutSlots?.joinToString(" · ") { GlassesShortcut.slotLabel(it) } ?: "not read from glasses"),
-            color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
-        )
     }
 }
 

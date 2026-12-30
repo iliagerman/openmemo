@@ -101,6 +101,9 @@ fun RoundIconButton(icon: ImageVector, description: String, onClick: () -> Unit)
 /** Opens Settings; provided by the app's root around the tabs. */
 val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Opens one settings page straight away (Back returns to the tab). */
+val LocalOpenSettingsPage = staticCompositionLocalOf<((SettingsPage) -> Unit)?> { null }
+
 /** Rounded card holding a group of rows. */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {

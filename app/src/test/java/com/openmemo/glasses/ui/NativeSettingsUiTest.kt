@@ -37,7 +37,7 @@ class NativeSettingsUiTest {
 
     @Test fun editAnOfflineDraftWithoutSendingAndKeepItAcrossSettingsReload() {
         val app = ApplicationProvider.getApplicationContext<OpenMemoApp>()
-        compose.setContent { OpenMemoTheme { SettingsPageScreen(app, SettingsPage.GLASSES, {}, {}) } }
+        compose.setContent { OpenMemoTheme { DeviceScreen(app, onOpenTab = {}) } }
         compose.onNodeWithText("Read from glasses").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Wake card").performScrollTo().performClick()
         compose.onNode(hasText("Calendar") and hasClickAction()).performClick()

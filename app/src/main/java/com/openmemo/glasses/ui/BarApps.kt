@@ -4,10 +4,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.openmemo.glasses.data.AppTab
 import com.openmemo.glasses.data.BarLayout
@@ -18,7 +18,7 @@ import com.openmemo.glasses.plugins.Plugins
 data class BarApp(val id: String, val label: String, val icon: ImageVector, val plugin: OpenMemoPlugin? = null)
 
 private fun AppTab.icon(): ImageVector = when (this) {
-    AppTab.HOME -> Icons.Default.Home
+    AppTab.HOME -> Icons.Default.Visibility
     AppTab.DAY -> Icons.Default.Today
     AppTab.AI -> Icons.Default.AutoAwesome
     AppTab.RECORD -> Icons.Default.FiberManualRecord

@@ -117,7 +117,7 @@ class UiSmokeTest {
         launch()
         settle()
         snapshot("home")
-        listOf("My day", "AI", "Record", "Prompter", "More", "Home").forEach { label ->
+        listOf("My day", "AI", "Record", "Prompter", "More", "Device").forEach { label ->
             open(label)
             snapshot("tab-" + label.lowercase().replace(' ', '-'))
         }
@@ -155,23 +155,25 @@ class UiSmokeTest {
     }
 
     @Test
-    fun commandModelIsOnByDefault_andHomeSaysWhenItCannotRun() {
+    fun commandModelIsOnByDefault_andTheAiPageSaysWhenItCannotRun() {
         // An older install stored "exact phrases" without the user ever choosing it.
         app.getSharedPreferences("openmemo_settings_v1", Context.MODE_PRIVATE).edit().putString("cmd_matcher", "KEYWORDS").commit()
         assertEquals(CommandMatcher.GEMMA, SettingsStore(app).settings.value.commandMatcher)
         compose.mainClock.autoAdvance = false
         launch()
         settle()
+        open("AI")
         shows("Phrases only")
-        snapshot("home-model-off")
+        snapshot("ai-model-off")
     }
 
     @Test
-    fun homeShowsTheFivePartsOfTheAgent_andOpensAgentSettings() {
+    fun theAiPageShowsTheFivePartsOfTheAgent_andOpensAgentSettings() {
         launch()
+        tapTab("AI")
         compose.waitForIdle()
         listOf("Who", "STT", "TTS", "Commands", "Extended").forEach(::shows)
-        snapshot("home-agent")
+        snapshot("ai-agent")
         compose.onNodeWithContentDescription("Agent Settings").performClick()
         compose.waitForIdle()
         shows("Who answers")
@@ -204,11 +206,12 @@ class UiSmokeTest {
     }
 
     @Test
-    fun homeSaysWhatTheChosenAgentStillNeeds() {
+    fun theAiPageSaysWhatTheChosenAgentStillNeeds() {
         app.settingsStore.update { it.copy(aiBrain = AiBrain.CLAUDE) }
         compose.mainClock.autoAdvance = false
         launch()
         settle()
+        open("AI")
         shows("Not set up")
         shows("Add your Claude API key")
     }
@@ -389,5 +392,22 @@ class UiSmokeTest {
         launch()
         holdAndDrag(compose.onNodeWithContentDescription("Record"), Offset(200f, 300f))
         assertEquals(BarLayout.DEFAULT, app.settingsStore.settings.value.barApps)
+    }
+
+    @Test
+    fun theDeviceTabHoldsTheGlassesSettings_andSettingsNoLongerRepeatsThem() {
+        compose.mainClock.autoAdvance = false
+        launch()
+        settle()
+        listOf("QUICK LAUNCH", "STATUS AREA", "COMPONENT AREA", "DISPLAY").forEach(::shows)
+        snapshot("device")
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("Glasses").performScrollTo().performClick()
+        compose.waitForIdle()
+        listOf("QUICK LAUNCH", "COMPONENT AREA", "Image height").forEach { text ->
+            assertEquals(text, 0, compose.onAllNodesWithText(text).fetchSemanticsNodes().size)
+        }
+        shows("Wear detection")
     }
 }

@@ -126,7 +126,7 @@ fun SettingsPageScreen(app: OpenMemoApp, page: SettingsPage, onOpen: (SettingsPa
 @Composable
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     GroupCard {
-        NavRow("Glasses", "Shortcuts panel, temple button, display", Icons.Default.Visibility) { onOpen(SettingsPage.GLASSES) }
+        NavRow("Glasses", "Pairing, temple button, wake word", Icons.Default.Visibility) { onOpen(SettingsPage.GLASSES) }
         RowDivider()
         NavRow("System Language", "Glasses, app, listening and recordings", Icons.Default.Language) { onOpen(SettingsPage.LANGUAGE) }
         RowDivider()
@@ -149,35 +149,6 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
 }
 
 /** Sends a setting to the glasses and reports whether the glasses acknowledged it. */
-private class GlassesApply(private val app: OpenMemoApp, private val scope: CoroutineScope) {
-    var result by mutableStateOf<String?>(null)
-
-    fun send(pkg: DataPackage) {
-        scope.launch {
-            result = "Sending…"
-            val ack = app.transport.sendAckTracked(pkg, waitAck = true, timeoutMs = 3000L)
-            result = settingReply(ack)
-        }
-    }
-}
-
-@Composable
-private fun rememberGlassesApply(app: OpenMemoApp): GlassesApply {
-    val scope = rememberCoroutineScope()
-    return remember { GlassesApply(app, scope) }
-}
-
-@Composable
-private fun ApplyResult(apply: GlassesApply) {
-    val text = apply.result ?: return
-    val color = when {
-        text.startsWith("Acknowledged") -> OkGreen
-        text == "Sending…" -> TextMuted
-        else -> WarnAmber
-    }
-    Text(text, color = color, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-}
-
 private data class KnownDevice(val mac: String, val name: String, val connected: Boolean)
 
 /** Second device for audio (e.g. a laptop) next to the phone, and the devices the glasses remember. */
@@ -283,14 +254,9 @@ private fun PairingSettings(app: OpenMemoApp) {
 @Composable
 private fun GlassesSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
-    val link by app.transport.status.collectAsState()
-    val displayApply = rememberGlassesApply(app)
+    val apply = rememberGlassesApply(app)
 
     PairingSettings(app)
-    key(link.state, link.deviceAddress) {
-        QuickMenuSettings(app, link)
-        DashboardSettings(app, link.state == ConnectionState.CONNECTED, s.dashboardDraft)
-    }
 
     SectionLabel("Temple button")
     GroupCard {
@@ -303,68 +269,27 @@ private fun GlassesSettings(app: OpenMemoApp) {
         )
     }
 
-    SectionLabel("Display")
-    GroupCard {
-        SwitchRow("Wake on head-up", s.headUpWake) { v ->
-            app.settingsStore.update { it.copy(headUpWake = v) }
-            displayApply.send(MemoProtocol.setHeadUpWake(v))
-        }
-        RowDivider()
-        SwitchRow("Wear detection", s.wearDetection) { v ->
-            app.settingsStore.update { it.copy(wearDetection = v) }
-            displayApply.send(MemoProtocol.setWearDetection(v))
-        }
-        RowDivider()
-        ChoiceRow("Clock style", listOf(1, 2, 3), s.dashboardTimeStyle, label = { listOf("Minimal", "Standard", "Detailed")[it - 1] }) { v ->
-            app.settingsStore.update { it.copy(dashboardTimeStyle = v) }
-            displayApply.send(MemoProtocol.setDashboardTimeStyle(v))
-        }
-        RowDivider()
-        DisplaySliders(app)
-        ApplyResult(displayApply)
-    }
-
     SectionLabel("Other")
     GroupCard {
+        SwitchRow("Wear detection", s.wearDetection) { v ->
+            app.settingsStore.update { it.copy(wearDetection = v) }
+            apply.send(MemoProtocol.setWearDetection(v))
+        }
+        RowDivider()
         SwitchRow("Glasses wake word", s.kwsWakeup) { v ->
             app.settingsStore.update { it.copy(kwsWakeup = v) }
-            displayApply.send(MemoProtocol.setKwsWakeupEnabled(v))
+            apply.send(MemoProtocol.setKwsWakeupEnabled(v))
         }
         RowDivider()
         SwitchRow("Sync phone calendar on connect", s.calendarSyncEnabled) { v ->
             app.settingsStore.update { it.copy(calendarSyncEnabled = v) }
         }
+        ApplyResult(apply)
     }
-}
-
-@Composable
-private fun DisplaySliders(app: OpenMemoApp) {
-    val s by app.settingsStore.settings.collectAsState()
-    val scope = rememberCoroutineScope()
-    val control = remember { DeviceDisplayControl(app, scope) }
-    Text("Changes apply on the glasses as you move the slider.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    SwitchRow("Auto brightness", s.autoBrightness) { v ->
-        app.settingsStore.update { it.copy(autoBrightness = v) }
-        control.send(MemoProtocol.setAutoBrightness(v))
-    }
-    if (!s.autoBrightness) {
-        SliderRow("Brightness", s.deviceBrightness, 1..10) { v ->
-            app.settingsStore.update { it.copy(deviceBrightness = v) }
-            control.send(MemoProtocol.setDeviceBrightness(v))
-        }
-    }
-    SliderRow("Image height", s.screenHeight, 0..8) { v ->
-        app.settingsStore.update { it.copy(screenHeight = v) }
-        control.send(MemoProtocol.setScreenHeight(v))
-    }
-    SliderRow("Image distance (${"%.1f".format(1 + 0.5 * s.screenDistance)} m)", s.screenDistance, 0..8) { v ->
-        app.settingsStore.update { it.copy(screenDistance = v) }
-        control.send(MemoProtocol.setScreenDistance(v))
-    }
-    ChoiceRow("Screen stays on", listOf(5, 10, 15, 20), s.screenOnTimeSec, label = { "$it s" }) { v ->
-        app.settingsStore.update { it.copy(screenOnTimeSec = v) }
-        control.send(MemoProtocol.setScreenOnTime(v))
-    }
+    Text(
+        "Quick Launch, the clock, the Home cards and the display are on the Device tab.",
+        color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+    )
 }
 
 @Composable

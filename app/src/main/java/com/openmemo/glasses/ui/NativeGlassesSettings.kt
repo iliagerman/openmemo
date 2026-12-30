@@ -9,7 +9,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.bluetooth.ConnectionState
@@ -49,9 +52,11 @@ internal fun QuickMenuSettings(app: OpenMemoApp, link: GlassesStatus) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf("") }
     val slots = link.shortcutSlots
-    SectionLabel("Shortcuts panel")
+    SectionLabel("Quick Launch")
     GroupCard {
-        if (slots != null) listOf("Left", "Middle", "Right").forEachIndexed { index, name ->
+        Text("The glasses' shortcuts panel: turn your head left, keep it centered or turn it right to pick one.",
+            color = TextMuted, fontSize = 13.sp)
+        if (slots != null) listOf("Turn left", "Center", "Turn right").forEachIndexed { index, name ->
             if (index > 0) RowDivider()
             ChoiceRow(name, GlassesShortcut.entries.map { it.id }, slots[index], GlassesShortcut::slotLabel, enabled = !busy) { id ->
                 val latest = app.transport.status.value.shortcutSlots ?: return@ChoiceRow
@@ -85,7 +90,7 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
         result = ""
         app.settingsStore.update { it.copy(dashboardDraft = layout) }
     }
-    SectionLabel("Wake dashboard")
+    SectionLabel("Component area")
     GroupCard {
         Text("Phone draft. Apply replaces the Home card list on the connected glasses. OpenMemo cannot read that list back.",
             color = TextMuted, fontSize = 13.sp)
@@ -114,5 +119,67 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
             }
         }) { Text("Apply to glasses") }
         if (!connected || result.isNotEmpty()) Text(if (connected) result else "Connect to apply this draft.", color = TextMuted, fontSize = 12.sp)
+    }
+}
+
+/** Status area: the clock and date at the side of the glasses' Home screen. */
+@Composable
+internal fun StatusAreaSettings(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val apply = rememberGlassesApply(app)
+    SectionLabel("Status area")
+    GroupCard {
+        ChoiceRow("Clock style", listOf(1, 2, 3), s.dashboardTimeStyle, label = { listOf("Minimal", "Standard", "Detailed")[it - 1] }) { v ->
+            app.settingsStore.update { it.copy(dashboardTimeStyle = v) }
+            apply.send(MemoProtocol.setDashboardTimeStyle(v))
+        }
+        ApplyResult(apply)
+    }
+}
+
+/** Display: waking the screen, brightness, where the image sits and how long it stays on. */
+@Composable
+internal fun DeviceDisplaySettings(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val apply = rememberGlassesApply(app)
+    SectionLabel("Display")
+    GroupCard {
+        SwitchRow("Wake on head-up", s.headUpWake) { v ->
+            app.settingsStore.update { it.copy(headUpWake = v) }
+            apply.send(MemoProtocol.setHeadUpWake(v))
+        }
+        RowDivider()
+        DisplaySliders(app)
+        ApplyResult(apply)
+    }
+}
+
+@Composable
+private fun DisplaySliders(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    val control = remember { DeviceDisplayControl(app, scope) }
+    Text("Changes apply on the glasses as you move the slider.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    SwitchRow("Auto brightness", s.autoBrightness) { v ->
+        app.settingsStore.update { it.copy(autoBrightness = v) }
+        control.send(MemoProtocol.setAutoBrightness(v))
+    }
+    if (!s.autoBrightness) {
+        SliderRow("Brightness", s.deviceBrightness, 1..10) { v ->
+            app.settingsStore.update { it.copy(deviceBrightness = v) }
+            control.send(MemoProtocol.setDeviceBrightness(v))
+        }
+    }
+    SliderRow("Image height", s.screenHeight, 0..8) { v ->
+        app.settingsStore.update { it.copy(screenHeight = v) }
+        control.send(MemoProtocol.setScreenHeight(v))
+    }
+    SliderRow("Image distance (${"%.1f".format(1 + 0.5 * s.screenDistance)} m)", s.screenDistance, 0..8) { v ->
+        app.settingsStore.update { it.copy(screenDistance = v) }
+        control.send(MemoProtocol.setScreenDistance(v))
+    }
+    ChoiceRow("Screen stays on", listOf(5, 10, 15, 20), s.screenOnTimeSec, label = { "$it s" }) { v ->
+        app.settingsStore.update { it.copy(screenOnTimeSec = v) }
+        control.send(MemoProtocol.setScreenOnTime(v))
     }
 }

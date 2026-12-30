@@ -145,7 +145,10 @@ private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: (S
             bottomBar = { FloatingNavBar(shown, nav.highlighted, nav::select, drag, draggable = onMore, onDrop = drop) }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                CompositionLocalProvider(LocalOpenSettings provides { openSettings(SettingsPage.HOME) }) {
+                CompositionLocalProvider(
+                    LocalOpenSettings provides { openSettings(SettingsPage.HOME) },
+                    LocalOpenSettingsPage provides openSettings
+                ) {
                     AnimatedContent(
                         targetState = nav.selected,
                         transitionSpec = {
@@ -154,9 +157,7 @@ private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: (S
                         },
                         label = "tabs"
                     ) { id ->
-                        val home = @Composable {
-                            HomeScreen(app, onOpenTab = { nav.open(it.name) }, onOpenAgentSettings = { openSettings(SettingsPage.AI_SERVICE) })
-                        }
+                        val home = @Composable { DeviceScreen(app, onOpenTab = { nav.open(it.name) }) }
                         when (id) {
                             AppTab.HOME.name -> home()
                             AppTab.DAY.name -> DayScreen(app)
