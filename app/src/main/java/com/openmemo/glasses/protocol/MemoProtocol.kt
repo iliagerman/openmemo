@@ -264,7 +264,7 @@ object MemoProtocol {
      *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": the time as shown, e.g. "13:51 – 14:51", "c": location}.
      *   As the official app sends it (HCI capture, 1.0.4.127); the glasses print `ts` under the title as it is.
      */
-    fun pushCalendarEvents(events: List<CalendarEventPayload>): DataPackage {
+    fun pushCalendarEvents(events: List<CalendarEventPayload>, reply: Boolean = false): DataPackage {
         val arr = JSONArray()
         for (ev in events.take(15)) {
             arr.put(JSONObject().apply {
@@ -275,9 +275,11 @@ object MemoProtocol {
             })
         }
         val slotType = DashboardCard.CALENDAR.id
+        // Opening the card on the glasses asks for its events (0x02/0x10 [11, 15]); the answer is the same list
+        // as 0x02/0x11 (HCI capture of the official app). Without it the glasses say "Loading timed out".
         return DataPackage(
             SVC_DASHBOARD,
-            0x08,
+            if (reply) 0x11 else 0x08,
             listOf(TlvField.int8(slotType), TlvField.json(arr.toString()))
         )
     }

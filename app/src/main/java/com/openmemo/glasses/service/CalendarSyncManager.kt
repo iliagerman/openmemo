@@ -128,7 +128,8 @@ class CalendarSyncManager(
         result
     }
 
-    suspend fun syncToGlasses(): Boolean {
+    /** Sends the coming week's events to the Calendar card; [reply] answers the glasses opening it (0x02/0x11). */
+    suspend fun syncToGlasses(reply: Boolean = false): Boolean {
         val events = refreshLocalEvents()
         if (!_state.value.hasPermission) return false
         if (transport.status.value.state != ConnectionState.CONNECTED) {
@@ -152,7 +153,7 @@ class CalendarSyncManager(
             )
         }
 
-        val resp = transport.sendAckTracked(MemoProtocol.pushCalendarEvents(payloads), waitAck = true, timeoutMs = 2000L)
+        val resp = transport.sendAckTracked(MemoProtocol.pushCalendarEvents(payloads, reply), waitAck = true, timeoutMs = 2000L)
         val ok = resp != null
         val stamp = hmFmt.format(Date())
         _state.value = _state.value.copy(

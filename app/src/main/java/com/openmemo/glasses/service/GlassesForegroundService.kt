@@ -27,6 +27,7 @@ import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.bluetooth.GlassesEvent
 import com.openmemo.glasses.data.LongPressAction
 import com.openmemo.glasses.data.GlassesShortcut
+import com.openmemo.glasses.protocol.DashboardCard
 import com.openmemo.glasses.protocol.MemoProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -229,6 +230,10 @@ class GlassesForegroundService : Service() {
                         app.replyPlayer.onAnswerViewClosed()
                     }
                     is GlassesEvent.ShortcutPressed -> handleShortcut(app, event.shortcutId)
+                    // The Calendar card was opened on the glasses: answer with its events, or it times out.
+                    is GlassesEvent.CardDataRequest -> if (event.card == DashboardCard.CALENDAR.id) {
+                        scope.launch { app.calendarSync.syncToGlasses(reply = true) }
+                    }
                     is GlassesEvent.MemoMemoryRequest -> {
                         // Memo Memory switched on the glasses: run our all-day recording instead of the official cloud one.
                         Log.i("OpenMemoMemory", "glasses asked for Memo Memory ${if (event.on) "on" else "off"}")

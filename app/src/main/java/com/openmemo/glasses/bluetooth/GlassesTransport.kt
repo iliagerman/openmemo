@@ -83,6 +83,8 @@ sealed class GlassesEvent {
      */
     data class TempleGesture(val code: Int) : GlassesEvent()
     data class ShortcutPressed(val shortcutId: Int) : GlassesEvent()
+    /** 0x02/0x10 [card, count]: a Home card was opened on the glasses, which ask for its data (11 = Calendar, 15). */
+    data class CardDataRequest(val card: Int, val count: Int) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
     /** 0x01/0x3C: the glasses' long recording ("Memo Memory") is actually running or not. */
     data class LongRecordingStatus(val on: Boolean) : GlassesEvent()
@@ -633,6 +635,10 @@ class GlassesTransport(
                         _events.tryEmit(GlassesEvent.ShortcutPressed(id))
                     }
                 }
+            }
+            MemoProtocol.SVC_DASHBOARD -> if (pkg.commandId == 0x10) {
+                val card = pkg.bodyFields.getOrNull(0)?.asUint8() ?: -1
+                _events.tryEmit(GlassesEvent.CardDataRequest(card, pkg.bodyFields.getOrNull(1)?.asUint8() ?: 0))
             }
             MemoProtocol.SVC_STORAGE -> {
                 val f = pkg.bodyFields

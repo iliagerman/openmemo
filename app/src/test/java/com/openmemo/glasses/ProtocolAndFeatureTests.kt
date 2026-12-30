@@ -138,6 +138,10 @@ class ProtocolAndFeatureTests {
         // The time travels as the text the glasses print, as the official app sends it.
         assertEquals("10:00 – 10:30", org.json.JSONArray(calPkg.bodyFields[1].asUtf8()).getJSONObject(0).getString("ts"))
         assertEquals(11, MemoProtocol.pushCalendarEvents(emptyList()).bodyFields[0].asUint8())
+        // Opening the card asks for the events again; the answer is the same list as 0x02/0x11.
+        val answer = MemoProtocol.pushCalendarEvents(listOf(CalendarEventPayload(1, "Standup", "10:00 – 10:30", "")), reply = true)
+        assertEquals(0x02 to 0x11, answer.serviceId to answer.commandId)
+        assertEquals(calPkg.bodyFields, answer.bodyFields)
 
 
         val clearAllPkg = MemoProtocol.clearAllNotifications()
