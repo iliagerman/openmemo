@@ -51,4 +51,26 @@ class SpokenAnswersTests {
         assertFalse(SpokenAnswers.sample("he-IL").contains("Hello"))
         assertEquals("Hello, this is how answers will sound.", SpokenAnswers.sample("en-US"))
     }
+
+    @Test fun findsTheVoicesListNextToTheSpeechEndpoint() {
+        assertEquals("https://h/v1/audio/voices", SpokenAnswers.voicesUrl("https://h"))
+        assertEquals("https://h/v1/audio/voices", SpokenAnswers.voicesUrl("https://h/v1/"))
+        assertEquals("https://h/v1/audio/voices", SpokenAnswers.voicesUrl("https://h/v1/audio/speech"))
+    }
+
+    @Test fun readsTheVoiceListsServersSend() {
+        // Kokoro
+        assertEquals(listOf("af_heart", "am_adam"), SpokenAnswers.parseVoices("""{"voices":["af_heart","am_adam"]}"""))
+        // Kokoro with names, as the speech server in use answers
+        assertEquals(
+            listOf("af_heart", "am_adam"),
+            SpokenAnswers.parseVoices("""{"voices":[{"id":"af_heart","name":"af_heart"},{"id":"am_adam","name":"am_adam"}]}""")
+        )
+        // Lists of objects, under "data" or bare
+        assertEquals(listOf("alloy", "nova"), SpokenAnswers.parseVoices("""{"data":[{"id":"alloy"},{"voice_id":"nova"}]}"""))
+        assertEquals(listOf("Ana", "Ben"), SpokenAnswers.parseVoices("""[{"name":"Ana"}, "Ben", "Ben", " "]"""))
+        // Anything else: no list, so the field stays a plain text field
+        assertEquals(emptyList<String>(), SpokenAnswers.parseVoices("""{"error":{"message":"Not found"}}"""))
+        assertEquals(emptyList<String>(), SpokenAnswers.parseVoices("Not Found"))
+    }
 }

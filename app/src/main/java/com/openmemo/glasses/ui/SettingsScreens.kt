@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
@@ -552,6 +553,14 @@ private fun AnswerVoiceSettings(app: OpenMemoApp) {
     val hasKey = remember(savedTick) { app.secretStore.voiceApiKey.isNotEmpty() }
     val isServer = s.answerVoice == AnswerVoice.SERVER
     val urlValid = !isServer || url.startsWith("https://") || url.startsWith("http://")
+    // The voices the server lists, if it has /v1/audio/voices; asked again when the address or key changes.
+    var voices by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(isServer, url, savedTick) {
+        voices = emptyList()
+        if (!isServer || url.isBlank() || !urlValid) return@LaunchedEffect
+        delay(600) // while the address is being typed
+        voices = SpokenAnswers.listVoices(url, app.secretStore.voiceApiKey)
+    }
 
     SectionLabel("Voice")
     GroupCard {
@@ -581,10 +590,7 @@ private fun AnswerVoiceSettings(app: OpenMemoApp) {
                 label = { Text("Model") }, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = voiceName, onValueChange = { voiceName = it.trim() }, singleLine = true,
-                label = { Text("Voice") }, modifier = Modifier.fillMaxWidth()
-            )
+            VoiceField(voiceName, voices) { voiceName = it }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = key, onValueChange = { key = it }, singleLine = true,
@@ -620,6 +626,43 @@ private fun AnswerVoiceSettings(app: OpenMemoApp) {
                 }) { Text(if (isServer) "Save & test" else "Test") }
             }
             if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+    }
+}
+
+/**
+ * The speech server's voice: typed, or picked from [voices] when the server lists them. A typed name that
+ * isn't in the list is kept, so the list never stops anyone from using a voice the server didn't report.
+ */
+@Composable
+private fun VoiceField(value: String, voices: List<String>, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        OutlinedTextField(
+            value = value, onValueChange = { onChange(it.trim()) }, singleLine = true,
+            label = { Text("Voice") },
+            supportingText = if (voices.isEmpty()) null else {
+                { Text("${voices.size} voices on the server. Pick one or type your own.") }
+            },
+            trailingIcon = if (voices.isEmpty()) null else {
+                {
+                    IconButton(onClick = { open = true }) {
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose a voice")
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            voices.forEach { v ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(v, color = if (v == value) Accent else TextPrimary) },
+                    onClick = {
+                        onChange(v)
+                        open = false
+                    }
+                )
+            }
         }
     }
 }

@@ -250,7 +250,7 @@ glasses' speakers (the phone's media output), in the answer language (Settings �
 |---|---|
 | **Off** | Nothing. Answers are text on the lens. The default. |
 | **Phone voice** | Android's text-to-speech with any engine (Google's, SherpaTTS…) and a voice for the answer language. Free and offline. |
-| **Speech server** | The address of any OpenAI-compatible `/v1/audio/speech` server (OpenAI, Kokoro…), a model, a voice and, if the server checks one, a Bearer key. Pick a voice that speaks the answer language. |
+| **Speech server** | The address of any OpenAI-compatible `/v1/audio/speech` server (OpenAI, Kokoro…), a model, a voice and, if the server checks one, a Bearer key. If the server lists its voices (`/v1/audio/voices`, as Kokoro does), the Voice field offers them; any other name can still be typed. Pick a voice that speaks the answer language. |
 
 **Play voice replies in glasses** turns it off without losing the choice. A long-press or a new question
 stops an answer that is still being spoken. If the voice fails, the answer still shows and the AI tab says

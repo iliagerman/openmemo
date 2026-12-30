@@ -97,6 +97,43 @@ class SpokenAnswers(
             }
         }
 
+        /** `https://host` → `https://host/v1/audio/voices`, like [speechUrl]. */
+        fun voicesUrl(baseUrl: String): String = speechUrl(baseUrl).removeSuffix("/speech") + "/voices"
+
+        /**
+         * The voice names in a `/v1/audio/voices` answer. Not part of OpenAI's API; Kokoro answers
+         * `{"voices": ["af_heart", …]}`, other servers a list of objects with an id or name. Empty when unknown.
+         */
+        fun parseVoices(body: String): List<String> {
+            val trimmed = body.trim()
+            val list = runCatching {
+                if (trimmed.startsWith("[")) org.json.JSONArray(trimmed)
+                else JSONObject(trimmed).let { it.optJSONArray("voices") ?: it.optJSONArray("data") }
+            }.getOrNull() ?: return emptyList()
+            return (0 until list.length()).mapNotNull { i ->
+                when (val v = list.opt(i)) {
+                    is String -> v
+                    is JSONObject -> listOf("id", "voice_id", "name").firstNotNullOfOrNull { k -> v.optString(k).takeIf { it.isNotBlank() } }
+                    else -> null
+                }?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct()
+        }
+
+        private val voicesHttp by lazy {
+            OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
+        }
+
+        /** Asks the speech server which voices it has. Empty when it can't say (OpenAI has no such list). */
+        suspend fun listVoices(baseUrl: String, key: String): List<String> = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder().url(voicesUrl(baseUrl)).get()
+                if (key.isNotBlank()) request.header("Authorization", "Bearer ${key.trim()}")
+                voicesHttp.newCall(request.build()).execute().use { res ->
+                    if (res.isSuccessful) parseVoices(res.body?.string().orEmpty()) else emptyList()
+                }
+            }.getOrDefault(emptyList())
+        }
+
         fun speechRequest(baseUrl: String, key: String, model: String, voice: String, text: String): Request {
             val body = JSONObject()
                 .put("model", model.trim().ifEmpty { DEFAULT_MODEL })
