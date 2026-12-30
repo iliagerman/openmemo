@@ -1,9 +1,16 @@
 package com.openmemo.glasses.ui
 
-import androidx.compose.material.icons.filled.Warning
-import com.openmemo.glasses.ai.CommandModelState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.openmemo.glasses.ai.AgentPart
+import com.openmemo.glasses.ai.AgentStatus
+import com.openmemo.glasses.ai.PhoneSpeech
+import com.openmemo.glasses.data.AnswerVoice
+import com.openmemo.glasses.ai.StatusTone
 import com.openmemo.glasses.data.AiBrain
-import com.openmemo.glasses.data.CommandMatcher
+import com.openmemo.glasses.data.SpeechProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -59,14 +66,13 @@ import com.openmemo.glasses.service.RecordingKind
 import kotlinx.coroutines.delay
 
 @Composable
-fun HomeScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
+fun HomeScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit, onOpenAgentSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader("OpenMemo", overline = greeting())
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.entrance(0)) { GlassesCard(app) }
-            CommandModelWarning(app)
             ActiveRecordingCard(app, Modifier.entrance(1), onClick = { onOpenTab(AppTab.RECORD) })
-            Box(Modifier.entrance(2)) { AiServiceCard(app, onClick = { onOpenTab(AppTab.AI) }) }
+            Box(Modifier.entrance(2)) { AgentStatusCard(app, onClick = onOpenAgentSettings, onOpenAi = { onOpenTab(AppTab.AI) }) }
             Box(Modifier.entrance(3)) { HandsFreeCard(app) }
             Spacer(Modifier.height(12.dp))
         }
@@ -130,64 +136,84 @@ fun AiLinkChip(state: AiLinkState) = when (state) {
     AiLinkState.OFF -> StatusChip(state.label, TextMuted)
 }
 
-/** Shown only when the command model should be deciding but isn't. */
+/**
+ * The agent at a glance: who answers, speech to text, the voice, voice commands and the extended features,
+ * each with a dot for how it's doing. Tapping it opens Agent Settings, where all five are set up; while an
+ * answer is on its way, a line under them opens the AI page.
+ */
 @Composable
-private fun CommandModelWarning(app: OpenMemoApp) {
+private fun AgentStatusCard(app: OpenMemoApp, onClick: () -> Unit, onOpenAi: () -> Unit) {
+    val context = LocalContext.current
     val settings by app.settingsStore.settings.collectAsState()
+    val link by app.aiClient.status.collectAsState()
     val model by app.commandClassifier.status.collectAsState()
-    if (settings.commandMatcher != CommandMatcher.GEMMA) return
-    val reason = when (model.state) {
-        CommandModelState.NOT_INSTALLED -> "Not installed. Set up in Settings → Agent Settings."
-        CommandModelState.FAILED -> "Failed to load. See Settings → Agent Settings."
-        CommandModelState.LOADING, CommandModelState.READY -> return
+    val items by app.aiInbox.items.collectAsState()
+    val pending = items.count { it.pending }
+    val parts = remember(settings, link.state, model.state) {
+        AgentStatus.parts(
+            settings,
+            AgentStatus.Live(
+                link = link.state,
+                commandModel = model.state,
+                agentNotReady = if (settings.aiBrain == AiBrain.SERVICE) null else app.directAi.notReadyReason(),
+                speechKeySaved = app.secretStore.speechApiKey(settings.speechProvider).isNotEmpty(),
+                phoneRecognizer = when (settings.speechProvider) {
+                    SpeechProvider.PHONE -> PhoneSpeech.hasDefaultRecognizer(context)
+                    SpeechProvider.ON_DEVICE -> PhoneSpeech.hasOnDeviceRecognizer(context)
+                    else -> true
+                },
+                phoneVoice = settings.answerVoice != AnswerVoice.PHONE || PhoneSpeech.hasTtsEngine(context)
+            )
+        )
     }
-    val openSettings = LocalOpenSettings.current
-    GroupCard {
-        SettingRow("Command model is off", reason, icon = Icons.Default.Warning, onClick = openSettings) {
-            StatusChip("Phrases only", WarnAmber)
+    GroupCard(Modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.AutoAwesome, null, tint = Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Agent", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Agent Settings", tint = TextMuted)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)) {
+            parts.forEach { AgentPartCell(it, Modifier.weight(1f)) }
+        }
+        // What to do about each part that needs it.
+        parts.filter { it.detail != null && (it.tone == StatusTone.WARN || it.tone == StatusTone.ERROR) }.forEach { part ->
+            Text(
+                "${part.name}: ${part.detail}", color = if (part.tone == StatusTone.ERROR) DangerRed else WarnAmber,
+                fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        if (pending > 0) {
+            RowDivider()
+            Text(
+                "$pending answer${if (pending > 1) "s" else ""} on the way: open AI",
+                color = Accent, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAi).padding(vertical = 12.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun AiServiceCard(app: OpenMemoApp, onClick: () -> Unit) {
-    val link by app.aiClient.status.collectAsState()
-    val settings by app.settingsStore.settings.collectAsState()
-    val items by app.aiInbox.items.collectAsState()
-    val pending = items.count { it.pending }
-    if (settings.aiBrain != AiBrain.SERVICE) {
-        val notReady = remember(settings) { app.directAi.notReadyReason() }
-        val model = when (settings.aiBrain) {
-            AiBrain.CLAUDE -> settings.claudeModel
-            AiBrain.GEMINI -> settings.geminiModel
-            else -> settings.openAiModel
-        }
-        GroupCard {
-            SettingRow(
-                title = settings.aiBrain.label,
-                subtitle = when {
-                    notReady != null -> notReady
-                    pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
-                    settings.aiBrain == AiBrain.OPENAI -> "$model · " + settings.openAiUrl.substringAfter("://").substringBefore("/")
-                    else -> model
-                },
-                icon = Icons.Default.AutoAwesome,
-                onClick = onClick
-            ) { if (notReady == null) StatusChip("Ready", Accent, showDot = true) else StatusChip("Not set up", WarnAmber) }
-        }
-        return
+private fun AgentPartCell(part: AgentPart, modifier: Modifier) {
+    val color = when (part.tone) {
+        StatusTone.OK -> OkGreen
+        StatusTone.WAIT, StatusTone.WARN -> WarnAmber
+        StatusTone.ERROR -> DangerRed
+        StatusTone.IDLE -> TextFaint
     }
-    GroupCard {
-        SettingRow(
-            title = "My AI service",
-            subtitle = when {
-                settings.aiServiceUrl.isBlank() -> "Add your service in Settings → Agent Settings"
-                pending > 0 -> "$pending request${if (pending > 1) "s" else ""} in progress"
-                else -> settings.aiServiceUrl.substringAfter("://").substringBefore("/")
-            },
-            icon = Icons.Default.AutoAwesome,
-            onClick = onClick
-        ) { AiLinkChip(link.state) }
+    Column(
+        modifier.padding(horizontal = 2.dp).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.height(5.dp))
+        Text(part.name, color = TextMuted, fontSize = 11.sp, maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            part.value, color = if (part.tone == StatusTone.IDLE) TextMuted else TextPrimary,
+            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 14.sp
+        )
     }
 }
 

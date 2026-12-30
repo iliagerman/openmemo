@@ -20,6 +20,8 @@ val TextMuted = Color(0xFF9A8F86)
 val TextFaint = Color(0xFF625951)
 val DangerRed = Color(0xFFE5484D)
 val WarnAmber = Color(0xFFF2C94C)
+/** Something working, where amber would read as a warning. */
+val OkGreen = Color(0xFF6FCF97)
 
 private val OpenMemoColors = darkColorScheme(
     primary = Accent,

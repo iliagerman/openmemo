@@ -114,7 +114,7 @@ tested on a Pixel 9a with Android 16.
 
 | Where | What |
 |---|---|
-| **Home** | Glasses status, battery, AI service status, the active recording, what the glasses buttons do |
+| **Home** | Glasses status, battery, the agent at a glance (Who answers, speech to text, voice, commands, extended features; tap for Agent Settings), the active recording, what the glasses buttons do |
 | **On the glasses** | Long-press the temple to talk (commands or the AI); shortcuts panel with your 3 actions |
 | **AI** | History of questions and answers; ask from the glasses |
 | **Record** | Meetings and all-day recording |
@@ -180,7 +180,7 @@ the last app to connect wins.
 - **EmbeddingGemma on the phone** (default): the model decides. It understands free wording ("I don't like this
   song", "shut the music off"), runs fully on the phone and needs no internet. If it says a sentence isn't a
   command, the sentence goes to the AI. A bare command word ("next", "pause", "הקלט פגישה") runs at once.
-  It needs the model files (below); until they are imported, Home shows **Command model is off**.
+  It needs the model files (below); until they are imported, Home shows **Commands: Phrases only**.
 - **Exact phrases**: "next", "pause", "record meeting", "הקלט פגישה"… Short utterances only, so questions
   about songs or recordings still reach the AI. This is also what works while the model is off.
 

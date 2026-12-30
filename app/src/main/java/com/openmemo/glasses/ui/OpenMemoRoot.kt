@@ -103,7 +103,7 @@ fun OpenMemoRoot(app: OpenMemoApp) {
                 onBack = { pages.removeAt(pages.lastIndex) }
             )
         } else {
-            Tabs(app, bar, nav, openSettings = { pages.add(SettingsPage.HOME) })
+            Tabs(app, bar, nav, openSettings = { pages.add(it) })
         }
     }
 }
@@ -127,7 +127,7 @@ private class Nav(
 }
 
 @Composable
-private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: () -> Unit) {
+private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: (SettingsPage) -> Unit) {
     val settings by app.settingsStore.settings.collectAsState()
     val drag = remember { BarDrag() }
     // Apps move between the bar and More by dragging, while More is open.
@@ -145,7 +145,7 @@ private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: ()
             bottomBar = { FloatingNavBar(shown, nav.highlighted, nav::select, drag, draggable = onMore, onDrop = drop) }
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                CompositionLocalProvider(LocalOpenSettings provides openSettings) {
+                CompositionLocalProvider(LocalOpenSettings provides { openSettings(SettingsPage.HOME) }) {
                     AnimatedContent(
                         targetState = nav.selected,
                         transitionSpec = {
@@ -154,7 +154,9 @@ private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: ()
                         },
                         label = "tabs"
                     ) { id ->
-                        val home = @Composable { HomeScreen(app, onOpenTab = { nav.open(it.name) }) }
+                        val home = @Composable {
+                            HomeScreen(app, onOpenTab = { nav.open(it.name) }, onOpenAgentSettings = { openSettings(SettingsPage.AI_SERVICE) })
+                        }
                         when (id) {
                             AppTab.HOME.name -> home()
                             AppTab.DAY.name -> DayScreen(app)

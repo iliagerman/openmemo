@@ -162,8 +162,22 @@ class UiSmokeTest {
         compose.mainClock.autoAdvance = false
         launch()
         settle()
-        shows("Command model is off")
+        shows("Phrases only")
         snapshot("home-model-off")
+    }
+
+    @Test
+    fun homeShowsTheFivePartsOfTheAgent_andOpensAgentSettings() {
+        launch()
+        compose.waitForIdle()
+        listOf("Who", "STT", "TTS", "Commands", "Extended").forEach(::shows)
+        snapshot("home-agent")
+        compose.onNodeWithContentDescription("Agent Settings").performClick()
+        compose.waitForIdle()
+        shows("Who answers")
+        back()
+        compose.waitForIdle()
+        shows("Extended")
     }
 
     @Test
