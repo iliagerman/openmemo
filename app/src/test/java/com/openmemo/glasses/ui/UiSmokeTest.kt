@@ -410,4 +410,11 @@ class UiSmokeTest {
         }
         shows("Wear detection")
     }
+
+    @Test
+    fun calendarEventsCoverTheComingWeek_evenWhereTheOld48HoursWasSaved() {
+        // Every save wrote the old default, 48, though nothing could change it; it isn't read any more.
+        app.getSharedPreferences("openmemo_settings_v1", Context.MODE_PRIVATE).edit().putInt("cal_lookahead_hrs", 48).commit()
+        assertEquals(168, SettingsStore(app).settings.value.calendarLookaheadHours)
+    }
 }

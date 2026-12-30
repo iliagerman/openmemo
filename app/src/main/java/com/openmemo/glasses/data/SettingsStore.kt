@@ -160,7 +160,8 @@ data class AppSettings(
 
     // Calendar Sync (Android CalendarContract -> Glasses 0x02/0x08)
     val calendarSyncEnabled: Boolean = true,
-    val calendarLookaheadHours: Int = 48,
+    /** How far ahead calendar events go to the glasses: a week, as the Calendar card says ("the coming week"). */
+    val calendarLookaheadHours: Int = 168,
 
     // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
     // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
@@ -383,7 +384,7 @@ class SettingsStore(context: Context) {
                 LongPressAction.valueOf(prefs.getString("long_press_action", d.longPressAction.name) ?: d.longPressAction.name)
             }.getOrDefault(d.longPressAction),
             calendarSyncEnabled = prefs.getBoolean("cal_sync_enabled", d.calendarSyncEnabled),
-            calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs", d.calendarLookaheadHours),
+            calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs_v2", d.calendarLookaheadHours),
             // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
             autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
@@ -483,7 +484,7 @@ class SettingsStore(context: Context) {
             putString("dashboard_draft_v1", s.dashboardDraft.toJson())
             putString("long_press_action", s.longPressAction.name)
             putBoolean("cal_sync_enabled", s.calendarSyncEnabled)
-            putInt("cal_lookahead_hrs", s.calendarLookaheadHours)
+            putInt("cal_lookahead_hrs_v2", s.calendarLookaheadHours)
             putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)
