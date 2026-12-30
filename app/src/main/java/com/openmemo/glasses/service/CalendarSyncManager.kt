@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class CalendarEventItem(
     val id: Int,
@@ -50,7 +51,6 @@ class CalendarSyncManager(
     val state: StateFlow<CalendarSyncState> = _state.asStateFlow()
 
     private val hmFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-    private val dayHmFmt = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
 
     fun hasCalendarPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
@@ -106,13 +106,9 @@ class CalendarSyncManager(
                     if (end > 0 && end < now) continue
                     val loc = c.getString(4)?.trim().orEmpty()
                     val allDay = c.getInt(5) == 1
-                    val timeLabel = if (allDay) {
-                        "All day"
-                    } else {
-                        val sameDay = (begin - now) < 20 * 3600_000L
-                        val startStr = if (sameDay) hmFmt.format(Date(begin)) else dayHmFmt.format(Date(begin))
-                        if (end > begin) "$startStr-${hmFmt.format(Date(end))}" else startStr
-                    }
+                    val timeLabel = glassesTimeLabel(
+                        begin, end, allDay, now, TimeZone.getDefault(), settingsStore.settings.value.clock24h, Locale.getDefault()
+                    )
                     result.add(CalendarEventItem(eventId, title, begin, end, loc, allDay, timeLabel))
                 }
             }
@@ -143,18 +139,16 @@ class CalendarSyncManager(
         }
 
         val cfg = settingsStore.settings.value
-        val allText = events.joinToString("\n") { "${it.title} ${it.location}" }
+        val allText = events.joinToString("\n") { "${it.title} ${it.location} ${it.timeRangeLabel}" }
         transport.ensureGlyphsForText(allText)
 
         val payloads = events.mapIndexed { idx, ev ->
             val shapedTitle = HebrewGlyphEngine.shapeForGlasses(ev.title, cfg.visualRtlOrder)
-            val rawSub = listOf(ev.timeRangeLabel, ev.location).filter { it.isNotBlank() }.joinToString(" | ")
-            val shapedSub = HebrewGlyphEngine.shapeForGlasses(rawSub, cfg.visualRtlOrder)
             CalendarEventPayload(
                 id = idx + 1,
                 title = shapedTitle,
-                startEpochSec = ev.startMs / 1000L,
-                subtitle = shapedSub
+                time = ev.timeRangeLabel,
+                location = HebrewGlyphEngine.shapeForGlasses(ev.location, cfg.visualRtlOrder)
             )
         }
 
@@ -170,4 +164,21 @@ class CalendarSyncManager(
         )
         return ok
     }
+}
+
+/**
+ * The time the glasses print under an event's title, written as the official app writes it: "13:51 – 14:51"
+ * (HCI capture). An event on another day starts with its weekday ("Fri 09:00 – 10:00"), since the card covers
+ * the coming week; all-day events read "All day" ("Fri, all day").
+ */
+internal fun glassesTimeLabel(begin: Long, end: Long, allDay: Boolean, now: Long, zone: TimeZone, clock24h: Boolean, locale: Locale): String {
+    // All-day events are stored as UTC midnights; their day is the UTC date.
+    val dayZone = if (allDay) TimeZone.getTimeZone("UTC") else zone
+    fun day(t: Long, z: TimeZone) = SimpleDateFormat("yyyyMMdd", locale).apply { timeZone = z }.format(Date(t))
+    val today = day(begin, dayZone) == day(now, zone)
+    val weekday = SimpleDateFormat("EEE", locale).apply { timeZone = dayZone }.format(Date(begin))
+    if (allDay) return if (today) "All day" else "$weekday, all day"
+    val hm = SimpleDateFormat(if (clock24h) "HH:mm" else "h:mm a", locale).apply { timeZone = zone }
+    val range = if (end > begin) "${hm.format(Date(begin))} – ${hm.format(Date(end))}" else hm.format(Date(begin))
+    return if (today) range else "$weekday $range"
 }

@@ -261,7 +261,8 @@ object MemoProtocol {
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
      *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
      *           "No schedule for the coming week". Events sent as 10 don't show on firmware 1.0.4.127.
-     *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": startEpochSec, "c": "HH:mm-HH:mm | location"}
+     *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": the time as shown, e.g. "13:51 – 14:51", "c": location}.
+     *   As the official app sends it (HCI capture, 1.0.4.127); the glasses print `ts` under the title as it is.
      */
     fun pushCalendarEvents(events: List<CalendarEventPayload>): DataPackage {
         val arr = JSONArray()
@@ -269,8 +270,8 @@ object MemoProtocol {
             arr.put(JSONObject().apply {
                 put("id", ev.id)
                 put("ti", ev.title)
-                put("ts", ev.startEpochSec)
-                put("c", ev.subtitle)
+                put("ts", ev.time)
+                put("c", ev.location)
             })
         }
         val slotType = DashboardCard.CALENDAR.id
@@ -581,9 +582,10 @@ data class GlyphUploadEntry(
     val bitmap1bpp: ByteArray
 )
 
+/** One calendar event for the glasses: [time] is the text they print under the title, [location] may be empty. */
 data class CalendarEventPayload(
     val id: Int,
     val title: String,
-    val startEpochSec: Long,
-    val subtitle: String
+    val time: String,
+    val location: String
 )

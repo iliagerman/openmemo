@@ -128,13 +128,15 @@ class ProtocolAndFeatureTests {
         assertEquals("Done", answerPkg.bodyFields[2].asUtf8())
 
         val calPkg = MemoProtocol.pushCalendarEvents(
-            listOf(CalendarEventPayload(1, "Standup", 1732788000L, "10:00-10:30"))
+            listOf(CalendarEventPayload(1, "Standup", "10:00 – 10:30", ""))
         )
         assertEquals(0x02, calPkg.serviceId)
         assertEquals(0x08, calPkg.commandId)
         // Events and "no events" both go to the Calendar card, 11: events sent as 10 never showed.
         assertEquals(11, calPkg.bodyFields[0].asUint8())
         assertTrue(calPkg.bodyFields[1].asUtf8().contains("\"ti\":\"Standup\""))
+        // The time travels as the text the glasses print, as the official app sends it.
+        assertEquals("10:00 – 10:30", org.json.JSONArray(calPkg.bodyFields[1].asUtf8()).getJSONObject(0).getString("ts"))
         assertEquals(11, MemoProtocol.pushCalendarEvents(emptyList()).bodyFields[0].asUint8())
 
 
