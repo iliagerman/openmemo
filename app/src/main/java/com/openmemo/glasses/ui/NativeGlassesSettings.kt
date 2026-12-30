@@ -112,6 +112,11 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
                     onCheckedChange = { show -> edit(if (show) draft.show(card) else draft.hide(card)) })
             }
         }
+        RowDivider()
+        SwitchRow(
+            "Show function menu entry", draft.menuEntry,
+            subtitle = "After the cards. When off, a triple-click on Home still opens the menu.", enabled = !sending
+        ) { on -> edit(draft.copy(menuEntry = on)) }
         Button(enabled = connected && !sending, onClick = {
             sending = true
             result = "Sending…"

@@ -227,7 +227,7 @@ object MemoProtocol {
     /** Select a built-in Home card independently of its place in the visible order (stock 1.0.4.83). */
     fun setDashboardCards(layout: DashboardLayout) = DataPackage(
         SVC_DASHBOARD, 0x07, listOf(
-            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.order.map { it.id }).toString())
+            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.wireOrder()).toString())
         )
     )
 

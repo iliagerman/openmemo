@@ -27,10 +27,14 @@ enum class DashboardCard(val id: Int, val label: String) {
     }
 }
 
-/** The phone's proposed Home cards, not a layout read from the glasses. */
+/**
+ * The phone's proposed Home cards, not a layout read from the glasses. [menuEntry] puts the function menu's entry
+ * after the cards (firmware card 14), as the official app's "Show function menu entry" does; it doesn't count as a card.
+ */
 data class DashboardLayout(
     val selected: DashboardCard = DashboardCard.NOTIFICATIONS,
-    val order: List<DashboardCard> = listOf(DashboardCard.NOTIFICATIONS, DashboardCard.CALENDAR, DashboardCard.STOCKS, DashboardCard.NEWS)
+    val order: List<DashboardCard> = listOf(DashboardCard.NOTIFICATIONS, DashboardCard.CALENDAR, DashboardCard.STOCKS, DashboardCard.NEWS),
+    val menuEntry: Boolean = true
 ) {
     init {
         require(order.size in 1..4 && order.distinct().size == order.size && selected in order) {
@@ -52,13 +56,24 @@ data class DashboardLayout(
         return copy(selected = if (selected == card) remaining.first() else selected, order = remaining)
     }
 
-    fun toJson(): String = JSONObject().put("selected", selected.id).put("order", JSONArray(order.map { it.id })).toString()
+    /** The card ids the glasses get, in order, with the function menu entry last when it's shown. */
+    fun wireOrder(): List<Int> = order.map { it.id } + if (menuEntry) listOf(MENU_ENTRY_ID) else emptyList()
+
+    fun toJson(): String =
+        JSONObject().put("selected", selected.id).put("order", JSONArray(order.map { it.id })).put("menu", menuEntry).toString()
 
     companion object {
+        /** The function menu's entry; the firmware draws it as `cstyle_shortcut`. */
+        const val MENU_ENTRY_ID = 14
+
         fun fromJson(text: String): DashboardLayout {
             val obj = JSONObject(text)
             val order = obj.getJSONArray("order")
-            return DashboardLayout(DashboardCard.byId(obj.get("selected")), List(order.length()) { DashboardCard.byId(order.get(it)) })
+            return DashboardLayout(
+                DashboardCard.byId(obj.get("selected")), List(order.length()) { DashboardCard.byId(order.get(it)) },
+                // Drafts saved before this switch: on, as on the glasses until OpenMemo's Apply left it out.
+                menuEntry = obj.optBoolean("menu", true)
+            )
         }
     }
 }
