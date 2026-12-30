@@ -25,6 +25,8 @@
 
     <!-- Calendar Sync & App Filter Listing -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- To-Do card: open tasks from jtx Board, where DAVx5 syncs CalDAV task lists -->
+    <uses-permission android:name="at.techbee.jtx.permission.READ" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- Android 11+ package visibility: without this, SpeechRecognizer.isRecognitionAvailable() is false -->
