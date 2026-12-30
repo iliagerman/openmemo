@@ -50,6 +50,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.data.AppTab
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.round
+import com.openmemo.glasses.data.withBar
 
 @Composable
 fun OpenMemoRoot(app: OpenMemoApp) {
@@ -116,65 +129,126 @@ private class Nav(
 @Composable
 private fun Tabs(app: OpenMemoApp, bar: List<BarApp>, nav: Nav, openSettings: () -> Unit) {
     val settings by app.settingsStore.settings.collectAsState()
-    Scaffold(
-        containerColor = BgDark,
-        bottomBar = { FloatingNavBar(bar, nav.highlighted, nav::select) }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            CompositionLocalProvider(LocalOpenSettings provides openSettings) {
-                AnimatedContent(
-                    targetState = nav.selected,
-                    transitionSpec = {
-                        (fadeIn(tween(280, delayMillis = 60)) + slideInVertically(tween(320)) { it / 40 })
-                            .togetherWith(fadeOut(tween(140)))
-                    },
-                    label = "tabs"
-                ) { id ->
-                    val home = @Composable { HomeScreen(app, onOpenTab = { nav.open(it.name) }) }
-                    when (id) {
-                        AppTab.HOME.name -> home()
-                        AppTab.DAY.name -> DayScreen(app)
-                        AppTab.AI.name -> AiScreen(app)
-                        AppTab.RECORD.name -> RecordScreen(app)
-                        AppTab.PROMPTER.name -> TeleprompterScreen(app)
-                        AppTab.NOTIFICATIONS.name -> Column {
-                            ScreenHeader("Notifications")
-                            NotificationsScreen(app)
-                        }
-                        AppTab.MORE.name -> MoreScreen(
-                            app,
-                            apps = movableApps().filter { it.id !in settings.barApps },
-                            onOpen = { nav.open(it.id) }
-                        )
-                        else -> {
-                            // A plugin; an id this build has no app for shows Home.
-                            val plugin = barApp(id)?.takeIf { it.plugin != null }
-                            if (plugin != null) PluginPage(app, plugin, onBack = if (nav.inBar(id)) null else nav::back) else home()
+    val drag = remember { BarDrag() }
+    // Apps move between the bar and More by dragging, while More is open.
+    val onMore = nav.selected == AppTab.MORE.name
+    val drop: () -> Unit = { drag.finish(settings.barApps)?.let { newBar -> app.settingsStore.update { it.withBar(newBar) } } }
+    // While an app is held over the bar, the bar shows where it would land.
+    val preview = drag.preview(settings.barApps)
+    val shown = if (preview == settings.barApps) bar else listOf(bar.first()) + preview.mapNotNull(::barApp) + bar.last()
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(preview) { if (drag.app != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = BgDark,
+            bottomBar = { FloatingNavBar(shown, nav.highlighted, nav::select, drag, draggable = onMore, onDrop = drop) }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                CompositionLocalProvider(LocalOpenSettings provides openSettings) {
+                    AnimatedContent(
+                        targetState = nav.selected,
+                        transitionSpec = {
+                            (fadeIn(tween(280, delayMillis = 60)) + slideInVertically(tween(320)) { it / 40 })
+                                .togetherWith(fadeOut(tween(140)))
+                        },
+                        label = "tabs"
+                    ) { id ->
+                        val home = @Composable { HomeScreen(app, onOpenTab = { nav.open(it.name) }) }
+                        when (id) {
+                            AppTab.HOME.name -> home()
+                            AppTab.DAY.name -> DayScreen(app)
+                            AppTab.AI.name -> AiScreen(app)
+                            AppTab.RECORD.name -> RecordScreen(app)
+                            AppTab.PROMPTER.name -> TeleprompterScreen(app)
+                            AppTab.NOTIFICATIONS.name -> Column {
+                                ScreenHeader("Notifications")
+                                NotificationsScreen(app)
+                            }
+                            AppTab.MORE.name -> MoreScreen(
+                                app,
+                                apps = movableApps().filter { it.id !in settings.barApps },
+                                onOpen = { nav.open(it.id) },
+                                drag = drag,
+                                onDrop = drop
+                            )
+                            else -> {
+                                // A plugin; an id this build has no app for shows Home.
+                                val plugin = barApp(id)?.takeIf { it.plugin != null }
+                                if (plugin != null) PluginPage(app, plugin, onBack = if (nav.inBar(id)) null else nav::back) else home()
+                            }
                         }
                     }
                 }
             }
         }
+        DraggedApp(drag)
     }
 }
 
-/** Rounded floating bar; the selected tab gets an amber pill that springs in. */
+/**
+ * Rounded floating bar; the selected tab gets an amber pill that springs in. When [draggable], holding one
+ * of the apps between Home and More picks it up.
+ */
 @Composable
-private fun FloatingNavBar(items: List<BarApp>, highlighted: String?, onSelect: (String) -> Unit) {
+private fun FloatingNavBar(
+    items: List<BarApp>,
+    highlighted: String?,
+    onSelect: (String) -> Unit,
+    drag: BarDrag,
+    draggable: Boolean,
+    onDrop: () -> Unit
+) {
     Row(
         Modifier
+            .barBounds(drag, inner = false)
             .fillMaxWidth()
             .background(BgDark)
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)
+            .barBounds(drag, inner = true)
+            // Picked by position on the whole bar: the items themselves move while an app is dragged.
+            .dragsToBar(drag, draggable, fromBar = true, pick = { at, coords ->
+                val i = (at.x / coords.size.width * items.size).toInt()
+                items.getOrNull(i)?.takeIf { i in 1 until items.lastIndex }
+            }, onDrop = onDrop)
             .clip(RoundedCornerShape(24.dp))
             .background(SurfaceCard)
-            .border(1.dp, CardLine, RoundedCornerShape(24.dp))
+            .border(1.dp, if (drag.overBar) Accent else CardLine, RoundedCornerShape(24.dp))
             .height(66.dp),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEach { item -> NavItem(item, item.id == highlighted, Modifier.weight(1f)) { onSelect(item.id) } }
+        items.forEach { item ->
+            key(item.id) {
+                // The held app shows faintly where it would land, or where it's leaving from.
+                val held = item.id == drag.app?.id
+                NavItem(item, item.id == highlighted, Modifier.weight(1f).alpha(if (held) 0.35f else 1f)) { onSelect(item.id) }
+            }
+        }
+    }
+}
+
+/** The held app, under the finger. */
+@Composable
+private fun DraggedApp(drag: BarDrag) {
+    val held = drag.app ?: return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val size = 64.dp
+    val half = with(LocalDensity.current) { size.toPx() / 2 }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+        Box(
+            Modifier
+                .offset { (drag.finger - origin - Offset(half, half * 1.6f)).round() }
+                .size(size)
+                .shadow(12.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(CardRaised)
+                .border(1.dp, Accent, RoundedCornerShape(20.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(held.icon, contentDescription = null, tint = Accent, modifier = Modifier.size(30.dp))
+        }
     }
 }
 

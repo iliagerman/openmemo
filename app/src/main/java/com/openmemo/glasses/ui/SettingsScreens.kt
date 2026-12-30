@@ -1053,7 +1053,7 @@ private fun AppLayoutSettings(app: OpenMemoApp) {
         }
     }
     Text(
-        "Apps not in the bar are on More.",
+        "Apps not in the bar are on More. On More, hold an app and drag it to or from the bar.",
         color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
     )
 }

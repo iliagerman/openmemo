@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -318,5 +321,59 @@ class UiSmokeTest {
         val prefs = app.getSharedPreferences("openmemo_settings_v1", Context.MODE_PRIVATE)
         assertEquals("HOME,AI,plugin:Maps,APPS", prefs.getString("tabs_v1", null))
         assertEquals("APPS", prefs.getString("start_tab_v1", null))
+    }
+
+    /** Holds [from], then drags it to [to] (in root coordinates) and lets go. */
+    private fun holdAndDrag(from: SemanticsNodeInteraction, to: Offset) {
+        val start = from.fetchSemanticsNode().boundsInRoot
+        from.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            val target = to - start.topLeft
+            (1..8).forEach { step -> moveTo(center + (target - center) * (step / 8f)) }
+            up()
+        }
+        compose.waitForIdle()
+    }
+
+    private fun centerOf(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
+
+    @Test
+    fun anAppDraggedFromMoreOntoAFullBarTakesThatSlot() {
+        launch()
+        tapTab("More")
+        compose.waitForIdle()
+        holdAndDrag(compose.onNodeWithText("Maps"), centerOf(compose.onNodeWithContentDescription("AI")))
+        assertEquals(listOf("DAY", BarLayout.pluginId("Maps"), "RECORD", "PROMPTER"), app.settingsStore.settings.value.barApps)
+        // AI went to More, Maps left it.
+        shows("AI")
+        compose.onNodeWithContentDescription("Maps").assertExists()
+        snapshot("more-after-drag")
+    }
+
+    @Test
+    fun anAppDraggedOffTheBarGoesToMore() {
+        launch()
+        tapTab("More")
+        compose.waitForIdle()
+        holdAndDrag(compose.onNodeWithContentDescription("Record"), centerOf(compose.onNodeWithText("Spotify")))
+        assertEquals(listOf("DAY", "AI", "PROMPTER"), app.settingsStore.settings.value.barApps)
+        shows("Record")
+    }
+
+    @Test
+    fun anAppDraggedAlongTheBarMoves() {
+        launch()
+        tapTab("More")
+        compose.waitForIdle()
+        holdAndDrag(compose.onNodeWithContentDescription("Prompter"), centerOf(compose.onNodeWithContentDescription("My day")))
+        assertEquals(listOf("PROMPTER", "DAY", "AI", "RECORD"), app.settingsStore.settings.value.barApps)
+    }
+
+    @Test
+    fun theBarOnlyRearrangesWhileMoreIsOpen() {
+        launch()
+        holdAndDrag(compose.onNodeWithContentDescription("Record"), Offset(200f, 300f))
+        assertEquals(BarLayout.DEFAULT, app.settingsStore.settings.value.barApps)
     }
 }

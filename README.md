@@ -119,7 +119,7 @@ tested on a Pixel 9a with Android 16.
 | **AI** | History of questions and answers; ask from the glasses |
 | **Record** | Meetings and all-day recording |
 | **Prompter** | Scripts for the teleprompter |
-| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Spotify, your plugins), and your web mini-apps. **Settings → App layout** picks the bar's four apps |
+| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Spotify, your plugins), and your web mini-apps. Hold an app to drag it onto the bar, or drag one up from the bar to put it back. **Settings → App layout** does the same with switches |
 | **Settings** | Glasses, System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
 
 ### Language
