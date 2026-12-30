@@ -33,6 +33,25 @@ object MemoProtocol {
     fun queryDeviceInfo() = DataPackage(SVC_SYSTEM, 0x02, emptyList())
     fun queryDeviceStatus() = DataPackage(SVC_SYSTEM, 0x06, emptyList())
 
+    /**
+     * Sets the glasses' clock (0x01 / 0x03), with how they show it. As the official app sends it on connect and
+     * when a format changes (**HCI capture** on 1.0.4.127): the local wall-clock time as Unix seconds, 1 for a
+     * 24-hour clock, 1 for day-first dates, then three fields it always sends the same, copied as they are.
+     */
+    fun syncTime(nowMs: Long, zone: java.util.TimeZone, clock24h: Boolean, dateDayFirst: Boolean) = DataPackage(
+        SVC_SYSTEM, 0x03, listOf(
+            TlvField.timestamp((nowMs + zone.getOffset(nowMs)) / 1000),
+            TlvField.int8(if (clock24h) 1 else 0),
+            TlvField.int8(if (dateDayFirst) 1 else 0),
+            TlvField.int8(1),
+            TlvField.int16(240),
+            TlvField.string(OFFICIAL_APP_VERSION)
+        )
+    )
+
+    /** The client the official app names in its time sync; the meaning to the firmware is unknown, so it's kept. */
+    private const val OFFICIAL_APP_VERSION = "android-V1.3.87"
+
     /** Keepalive heartbeat (0x01 / 0x7B). */
     fun heartbeat() = DataPackage(SVC_SYSTEM, 0x7B, emptyList())
 
@@ -82,6 +101,30 @@ object MemoProtocol {
 
     /** Virtual image distance 0..8 = 1.0 m .. 5.0 m in 0.5 m steps (0x01 / 0x0B). */
     fun setScreenDistance(level: Int) = DataPackage(SVC_SYSTEM, 0x0B, listOf(TlvField.int8(level.coerceIn(0, 8))))
+
+    /**
+     * The glasses' own menu language (0x01 / 0x08, Int8): an index into [FirmwareLanguages.LIST], which is
+     * MemoMind's menu order counted from 0. **verified** from an HCI capture of the official app on firmware
+     * 1.0.4.127: Español sent 7, English 2, Deutsch 5, each ACKed with status 0. The 0x01/0x06 reply reports
+     * the same index as `lang`.
+     */
+    fun setMenuLanguage(index: Int) =
+        DataPackage(SVC_SYSTEM, 0x08, listOf(TlvField.int8(index.coerceIn(0, FirmwareLanguages.LIST.lastIndex))))
+
+    /**
+     * Head movement sensitivity for Quick Launch, [level] 1 (low) to 5 (high) as the official app shows it; the
+     * glasses take 0..4 (0x01 / 0x6B) and report it back as `head_sens`. **HCI capture** of the official app.
+     */
+    fun setHeadSensitivity(level: Int) = DataPackage(SVC_SYSTEM, 0x6B, listOf(TlvField.int8(level.coerceIn(1, 5) - 1)))
+
+    /**
+     * Eco mode (0x01 / 0x2A), read back as `psm`. The official app follows it with the wake word: off when eco
+     * turns on, back on when it turns off, then monocular display off. **HCI capture** on 1.0.4.127.
+     */
+    fun setEcoMode(on: Boolean) = DataPackage(SVC_SYSTEM, 0x2A, listOf(TlvField.int8(if (on) 1 else 0)))
+
+    /** Monocular display (0x01 / 0x2B): null = both sides, else the side left on. Read back as `sdm`. **HCI capture** */
+    fun setMonocular(eye: com.openmemo.glasses.data.Eye?) = DataPackage(SVC_SYSTEM, 0x2B, listOf(TlvField.int8(eye?.id ?: 0)))
 
     /** Seconds the screen stays on, 5..20 (0x01 / 0x16). */
     fun setScreenOnTime(seconds: Int) = DataPackage(SVC_SYSTEM, 0x16, listOf(TlvField.int8(seconds.coerceIn(5, 20))))
@@ -181,15 +224,19 @@ object MemoProtocol {
 
     // --- Dashboard / Wake Screen (SVC_DASHBOARD = 0x02) ---
 
-    /** Time style on wake screen: 1, 2, or 3 (0x02 / 0x01). */
-    fun setDashboardTimeStyle(style: Int) = DataPackage(
-        SVC_DASHBOARD, 0x01, listOf(TlvField.int8(style.coerceIn(1, 3)))
-    )
+    /**
+     * The clock style on the glasses' Home screen ([ClockStyle] id). The official app sends 0x02/0x01, then
+     * 0x02/0x02, with the same id (**HCI capture** on 1.0.4.127); the glasses don't report it back.
+     */
+    fun setDashboardTimeStyle(style: Int): List<DataPackage> {
+        val id = TlvField.int8(style.coerceIn(1, 4))
+        return listOf(DataPackage(SVC_DASHBOARD, 0x01, listOf(id)), DataPackage(SVC_DASHBOARD, 0x02, listOf(id)))
+    }
 
     /** Select a built-in Home card independently of its place in the visible order (stock 1.0.4.83). */
     fun setDashboardCards(layout: DashboardLayout) = DataPackage(
         SVC_DASHBOARD, 0x07, listOf(
-            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.order.map { it.id }).toString())
+            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.wireOrder()).toString())
         )
     )
 
@@ -212,7 +259,8 @@ object MemoProtocol {
 
     /**
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
-     *   TLV[0]: INT8 (10 = calendar events, 11 = calendar empty/upcoming flag)
+     *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
+     *           "No schedule for the coming week". Events sent as 10 don't show on firmware 1.0.4.127.
      *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": startEpochSec, "c": "HH:mm-HH:mm | location"}
      */
     fun pushCalendarEvents(events: List<CalendarEventPayload>): DataPackage {
@@ -225,7 +273,7 @@ object MemoProtocol {
                 put("c", ev.subtitle)
             })
         }
-        val slotType = if (events.isEmpty()) 11 else 10
+        val slotType = DashboardCard.CALENDAR.id
         return DataPackage(
             SVC_DASHBOARD,
             0x08,

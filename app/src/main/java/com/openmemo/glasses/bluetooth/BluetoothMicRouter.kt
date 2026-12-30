@@ -1,6 +1,12 @@
 package com.openmemo.glasses.bluetooth
 
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -66,5 +72,26 @@ object BluetoothMicRouter {
             am.mode = AudioManager.MODE_NORMAL
             Log.i(TAG, "Released Bluetooth SCO mic")
         }
+    }
+
+    /**
+     * Calls [onOpen] once, on the main thread, when the Bluetooth stack reports the headset's audio link (SCO)
+     * connected: the glasses mic link is open. Returns a function that stops watching.
+     */
+    fun watchLinkOpen(context: Context, onOpen: () -> Unit): () -> Unit {
+        val app = context.applicationContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothHeadset.STATE_AUDIO_CONNECTED) return
+                runCatching { app.unregisterReceiver(this) }
+                Log.i(TAG, "Bluetooth mic link open")
+                onOpen()
+            }
+        }
+        // A protected broadcast that only the Bluetooth stack sends, from its own process.
+        ContextCompat.registerReceiver(
+            app, receiver, IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED
+        )
+        return { runCatching { app.unregisterReceiver(receiver) } }
     }
 }

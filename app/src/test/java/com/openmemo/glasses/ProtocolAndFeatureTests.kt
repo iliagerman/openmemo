@@ -132,8 +132,10 @@ class ProtocolAndFeatureTests {
         )
         assertEquals(0x02, calPkg.serviceId)
         assertEquals(0x08, calPkg.commandId)
-        assertEquals(10, calPkg.bodyFields[0].asUint8())
+        // Events and "no events" both go to the Calendar card, 11: events sent as 10 never showed.
+        assertEquals(11, calPkg.bodyFields[0].asUint8())
         assertTrue(calPkg.bodyFields[1].asUtf8().contains("\"ti\":\"Standup\""))
+        assertEquals(11, MemoProtocol.pushCalendarEvents(emptyList()).bodyFields[0].asUint8())
 
 
         val clearAllPkg = MemoProtocol.clearAllNotifications()

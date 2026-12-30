@@ -166,7 +166,7 @@ private fun TodayCard(app: OpenMemoApp, today: RecordingMeta?) {
                     waiting == 0 -> "All $parts parts are text"
                     else -> "${parts - waiting} of $parts parts are text · $waiting waiting"
                 },
-                color = if (waiting == 0) Accent else WarnAmber, fontSize = 13.sp
+                color = if (waiting == 0) OkGreen else WarnAmber, fontSize = 13.sp
             )
             txStatus[today.id]?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
             val notes = today.notes?.lines()?.filter { it.isNotBlank() }.orEmpty()
@@ -252,8 +252,8 @@ private fun RecordingRow(app: OpenMemoApp, meta: RecordingMeta) {
             }
             when {
                 txStatus[meta.id] != null -> StatusChip(if (txStatus[meta.id]!!.startsWith("Transcription failed")) "Failed" else "Transcribing", WarnAmber)
-                meta.transcript != null -> StatusChip("Transcript ✓", Accent)
-                meta.summary != null -> StatusChip("Summary ✓", Accent)
+                meta.transcript != null -> StatusChip("Transcript ✓", OkGreen)
+                meta.summary != null -> StatusChip("Summary ✓", OkGreen)
                 waiting > 0 && meta.uploadError != null -> StatusChip("Retrying upload", DangerRed)
                 waiting > 0 && link.state != AiLinkState.ONLINE -> StatusChip("Waiting for AI service", WarnAmber)
                 waiting > 0 -> StatusChip("Uploading ${meta.uploadedParts}/${meta.uploadedParts + waiting}", WarnAmber)

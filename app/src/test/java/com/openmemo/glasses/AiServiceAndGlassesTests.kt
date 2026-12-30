@@ -81,6 +81,21 @@ class AiServiceAndGlassesTests {
         assertNull(VoiceCommands.match("summarize what we said before I hit stop recording yesterday"))
     }
 
+    /** The same commands answer in Spanish. */
+    @Test
+    fun voiceCommandsAnswerInSpanishToo() {
+        assertEquals(VoiceCommand.START_MEETING, VoiceCommands.match("Grabar reunión"))
+        assertEquals(VoiceCommand.STOP_MEETING, VoiceCommands.match("detén la grabación"))
+        assertEquals(VoiceCommand.NEXT_SONG, VoiceCommands.exact("Siguiente canción"))
+        assertEquals(VoiceCommand.PREVIOUS_SONG, VoiceCommands.exact("canción anterior"))
+        assertEquals(VoiceCommand.PREVIOUS_SONG, VoiceCommands.match("dame la canción anterior"))
+        assertEquals(VoiceCommand.PAUSE_MUSIC, VoiceCommands.match("pausa"))
+        assertEquals(VoiceCommand.PLAY_MUSIC, VoiceCommands.exact("pon música"))
+        // Ordinary Spanish still reaches the AI, and a long sentence never triggers a recording command.
+        assertNull(VoiceCommands.match("puedes bajar el volumen de la calle"))
+        assertNull(VoiceCommands.match("dime quien habla antes de terminar la reunión"))
+    }
+
     @Test
     fun glassesCommandsUseVerifiedIds() {
         val panel = MemoProtocol.setShortcutsPanel(0, 1, 4)
@@ -125,10 +140,35 @@ class SpeechToTextTests {
     }
 
     @org.junit.Test
+    fun customServerIsAskedForTheChosenModel() {
+        fun modelSent(customModel: String): String {
+            val req = com.openmemo.glasses.ai.CloudSpeechToText.buildRequest(
+                com.openmemo.glasses.data.SpeechProvider.CUSTOM, "https://h:8448", "", "en-US", wav, customModel = customModel
+            )
+            val body = okio.Buffer().also { req.body!!.writeTo(it) }.readUtf8()
+            return Regex("name=\"model\"\\r?\\n(?:[^\\r\\n]+\\r?\\n)*\\r?\\n([^\\r\\n]+)").find(body)!!.groupValues[1]
+        }
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent("large-v3-turbo"))
+        org.junit.Assert.assertEquals("large-v3-turbo", modelSent(" large-v3-turbo "))
+        // Servers that alias their model to OpenAI's name keep working when nothing is set.
+        org.junit.Assert.assertEquals("whisper-1", modelSent(""))
+        org.junit.Assert.assertEquals("whisper-1", com.openmemo.glasses.data.AppSettings().speechCustomModel)
+    }
+
+    @org.junit.Test
     fun wavHeaderDescribes16kMono() {
         org.junit.Assert.assertEquals(44 + 3200, wav.size)
         org.junit.Assert.assertEquals("RIFF", String(wav, 0, 4))
         org.junit.Assert.assertEquals(16000, java.nio.ByteBuffer.wrap(wav, 24, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int)
+    }
+
+    @org.junit.Test
+    fun theMicIsLiveOnceAnySampleIsNotZero() {
+        val frame = ByteArray(640)
+        org.junit.Assert.assertTrue(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, frame.size))
+        frame[301] = 1 // the glasses' quietest live noise is RMS 1
+        org.junit.Assert.assertFalse(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, frame.size))
+        org.junit.Assert.assertTrue(com.openmemo.glasses.ai.GlassesMicRecorder.isDigitalSilence(frame, 300))
     }
 
     @org.junit.Test
@@ -139,6 +179,10 @@ class SpeechToTextTests {
         org.junit.Assert.assertTrue(d.onFrame(100.0)) // 1.2 s pause
         val silent = com.openmemo.glasses.ai.EndOfSpeechDetector()
         org.junit.Assert.assertEquals(250, (1..300).first { silent.onFrame(0.0) }) // 5 s with no speech
+        // Soft speech through the glasses (RMS 200–600) is still speech, not a pause.
+        val soft = com.openmemo.glasses.ai.EndOfSpeechDetector()
+        repeat(25) { soft.onFrame(900.0) }
+        repeat(100) { org.junit.Assert.assertFalse(soft.onFrame(250.0)) }
         val talker = com.openmemo.glasses.ai.EndOfSpeechDetector()
         org.junit.Assert.assertEquals(500, (1..600).first { talker.onFrame(5000.0) }) // 10 s cap
     }
