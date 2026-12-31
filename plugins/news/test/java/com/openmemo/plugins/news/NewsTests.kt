@@ -98,6 +98,32 @@ class NewsTests {
     }
 
     @Test
+    fun anExportedListReadsBackWithItsCategories() {
+        val mine = NewsSource("custom-1", "Tom & Jerry's \"feed\"", "https://example.com/feed?a=1&b=2", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = emptySet(), customSources = listOf(mine)).withCategory("cat-1", "Reading").moved(mine.id, "cat-1")
+        val feeds = Opml.parse(Opml.write(state).byteInputStream())
+        assertEquals(state.allSources.size, feeds.size)
+        assertEquals(OpmlFeed(mine.name, mine.url, "Reading"), feeds.last())
+    }
+
+    @Test
+    fun importsAnotherReadersFileIntoMatchingOrNewCategories() {
+        val opml = """<?xml version="1.0"?><opml version="1.0"><head/><body>
+            <outline text="tech"><outline text="Ars again" type="rss" xmlUrl="https://feeds.arstechnica.com/arstechnica/index"/>
+              <outline text="Some blog" type="rss" xmlUrl="https://blog.example/rss"/></outline>
+            <outline text="Podcasts"><outline title="A show" xmlUrl="https://pod.example/feed"/></outline>
+            <outline text="Loose" xmlUrl="https://loose.example/atom"/>
+            <outline text="No address"/></body></opml>"""
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList()).imported(Opml.parse(opml.byteInputStream())) { "x$it" }
+        val byName = state.customSources.associateBy { it.name }
+        assertEquals(setOf("Some blog", "A show", "Loose"), byName.keys)
+        assertEquals("TECH", state.categoryOf(byName.getValue("Some blog")))
+        assertEquals("Podcasts", state.categories.first { it.id == state.categoryOf(byName.getValue("A show")) }.name)
+        assertEquals("CUSTOM", state.categoryOf(byName.getValue("Loose")))
+        assertTrue(byName.values.all { it.id in state.enabledIds })
+    }
+
+    @Test
     fun removingYourOwnFeedForgetsIt() {
         val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
         val state = NewsState(enabledIds = setOf(mine.id), customSources = listOf(mine)).without(mine.id)

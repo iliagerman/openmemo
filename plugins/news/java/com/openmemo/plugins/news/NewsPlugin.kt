@@ -1,6 +1,9 @@
 package com.openmemo.plugins.news
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -165,6 +168,7 @@ object NewsPlugin : OpenMemoPlugin {
             state.categories.forEach { category -> CategorySection(state, category) }
             AddFeed(state)
             NewCategory()
+            OpmlCard()
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -234,6 +238,42 @@ object NewsPlugin : OpenMemoPlugin {
             Row(Modifier.padding(vertical = 6.dp)) {
                 Spacer(Modifier.weight(1f))
                 Button(enabled = name.isNotBlank(), onClick = { feed.addCategory(name); name = "" }) { Text("Add") }
+            }
+        }
+    }
+
+    /** Moves the feed list to or from another reader as an OPML file, through the system file picker. */
+    @Composable
+    private fun OpmlCard() {
+        val context = LocalContext.current
+        val ui = rememberCoroutineScope()
+        var note by remember { mutableStateOf("") }
+        val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            ui.launch(Dispatchers.IO) {
+                note = runCatching {
+                    val added = context.contentResolver.openInputStream(uri)!!.use { feed.importOpml(it) }
+                    if (added == 0) "No new feeds in that file" else "Added $added feeds, switched on"
+                }.getOrElse { "Couldn't read that file as OPML" }
+            }
+        }
+        val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            ui.launch(Dispatchers.IO) {
+                note = runCatching {
+                    context.contentResolver.openOutputStream(uri)!!.use { it.write(feed.exportOpml().toByteArray()) }
+                    "Saved"
+                }.getOrElse { "Couldn't save the file" }
+            }
+        }
+        SectionLabel("OPML")
+        GroupCard {
+            Text("Bring feeds in from another reader, or save these to use elsewhere. Imported feeds keep their categories.",
+                color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(note, color = TextMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { open.launch(arrayOf("*/*")) }) { Text("Import") }
+                TextButton(onClick = { create.launch("openmemo-feeds.opml") }) { Text("Export") }
             }
         }
     }

@@ -53,6 +53,26 @@ data class NewsState(
 
     fun moved(sourceId: String, categoryId: String) = copy(placement = placement + (sourceId to categoryId))
 
+    /**
+     * Adds the feeds not already listed (same address), switched on. Each goes in the category of the same name,
+     * made if missing; one without a category goes in My feeds, or the last category if that's gone.
+     */
+    fun imported(feeds: List<OpmlFeed>, newId: (Int) -> String): NewsState {
+        var next = this
+        val known = allSources.map { it.url.trim() }.toMutableSet()
+        feeds.forEachIndexed { i, f ->
+            if (!known.add(f.url.trim())) return@forEachIndexed
+            val categoryId = when (val name = f.category) {
+                null -> next.categories.firstOrNull { it.id == NewsCategory.CUSTOM.name }?.id ?: next.categories.last().id
+                else -> next.categories.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+                    ?: newId(i).let { "cat-$it" }.also { next = next.withCategory(it, name) }
+            }
+            val source = NewsSource("custom-${newId(i)}", f.name, f.url.trim(), NewsCategory.CUSTOM)
+            next = next.copy(customSources = next.customSources + source, enabledIds = next.enabledIds + source.id).moved(source.id, categoryId)
+        }
+        return next
+    }
+
     fun toggledCollapsed(categoryId: String) =
         copy(collapsed = if (categoryId in collapsed) collapsed - categoryId else collapsed + categoryId)
 
@@ -87,6 +107,16 @@ class NewsFeed(context: Context) {
     fun removeCategory(id: String) = save(_state.value.withoutCategory(id))
     fun move(sourceId: String, categoryId: String) = save(_state.value.moved(sourceId, categoryId))
     fun toggleCollapsed(id: String) = save(_state.value.toggledCollapsed(id))
+
+    /** Adds an OPML file's feeds; returns how many were new. */
+    fun importOpml(input: java.io.InputStream): Int {
+        val before = _state.value.customSources.size
+        val stamp = System.currentTimeMillis()
+        save(_state.value.imported(Opml.parse(input)) { "$stamp-$it" })
+        return _state.value.customSources.size - before
+    }
+
+    fun exportOpml(): String = Opml.write(_state.value)
 
     fun remove(id: String) = save(_state.value.without(id))
 
