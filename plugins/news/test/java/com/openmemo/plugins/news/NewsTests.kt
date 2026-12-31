@@ -104,6 +104,28 @@ class NewsTests {
     }
 
     @Test
+    fun aPagesArticleParagraphsAreReadWithoutTheRest() {
+        val html = """<html><head><script>var p = "<p>not this paragraph, it is inside a script tag</p>";</script></head>
+            <body><nav><p>Home · World · Sport · a menu that is long enough to count as prose</p></nav>
+            <p>A sidebar paragraph outside the article that is long enough to count.</p>
+            <article><h1>Title</h1><p class="byline">By Someone</p>
+              <p>The first real paragraph of the story, with <a href="/x">a link</a> in it.</p>
+              <figure><p>A photo caption that is long enough to pass the length check.</p></figure>
+              <p>The second paragraph&nbsp;goes on &mdash; and ends here, as it should.</p></article>
+            <footer><p>Copyright and other footer text that is long enough to count.</p></footer></body></html>"""
+        assertEquals(
+            "The first real paragraph of the story, with a link in it.\nThe second paragraph goes on — and ends here, as it should.",
+            PageText.extract(html)
+        )
+    }
+
+    @Test
+    fun aPageWithoutAnArticleUsesAllItsProse() {
+        val html = "<body><p>Short.</p><p>One paragraph that is plainly long enough to be prose.</p></body>"
+        assertEquals("One paragraph that is plainly long enough to be prose.", PageText.extract(html))
+    }
+
+    @Test
     fun mixTakesTurnsBetweenSources() {
         val busy = (1..10).map { NewsItem("busy $it", "A", "", 100L + it) }
         val quiet = listOf(NewsItem("quiet", "B", "", 50L))

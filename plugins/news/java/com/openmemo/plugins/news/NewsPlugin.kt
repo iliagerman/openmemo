@@ -185,7 +185,7 @@ object NewsPlugin : OpenMemoPlugin {
                             }
                             if (item.audioUrl.isEmpty()) IconButton(onClick = {
                                 feed.setRead(item, true)
-                                app.articleReader.read(Article(item.key, item.title, item.source, item.content.ifEmpty { item.summary }))
+                                ui.launch { app.articleReader.read(Article(item.key, item.title, item.source, feed.articleText(item))) }
                             }) { Icon(Icons.Default.RecordVoiceOver, "Read aloud", tint = TextMuted) }
                             IconButton(onClick = { feed.setRead(item, !read) }) {
                                 Icon(if (read) Icons.Default.RemoveDone else Icons.Default.Done, if (read) "Mark unread" else "Mark read", tint = TextMuted)

@@ -161,6 +161,26 @@ class NewsFeed(context: Context) {
         fetch(source).filter { it.audioUrl.isNotEmpty() }.sortedByDescending { it.publishedSec }
     }
 
+    /**
+     * The text to read aloud: what the feed gave when it's the whole article, else the article's page when that
+     * has more. Falls back to the feed's text if the page can't be had.
+     */
+    suspend fun articleText(item: NewsItem): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val fromFeed = item.content.ifEmpty { item.summary }
+        if (fromFeed.length >= PageText.ENOUGH || !item.link.startsWith("http")) return@withContext fromFeed
+        val page = runCatching {
+            val request = Request.Builder().url(item.link).header("User-Agent", "Mozilla/5.0 (Android) OpenMemo").build()
+            http.newCall(request).execute().use { res ->
+                check(res.isSuccessful) { "HTTP ${res.code}" }
+                // At most the first 2 MB of a page.
+                val source = res.body!!.source()
+                source.request(MAX_PAGE)
+                PageText.extract(source.buffer.readUtf8(minOf(source.buffer.size, MAX_PAGE)))
+            }
+        }.onFailure { Log.w(TAG, "article page: ${it.message}") }.getOrDefault("")
+        if (page.length > fromFeed.length) page else fromFeed
+    }
+
     private fun fetch(source: NewsSource): List<NewsItem> {
         val request = Request.Builder().url(source.url).header("User-Agent", "Mozilla/5.0 (Android) OpenMemo").build()
         http.newCall(request).execute().use { res ->
@@ -202,6 +222,7 @@ class NewsFeed(context: Context) {
     companion object {
         private const val TAG = "OpenMemoNews"
         const val MAX_HEADLINES = 15
+        private const val MAX_PAGE = 2L * 1024 * 1024
 
         /** Newest first, taking turns between sources so one busy feed doesn't fill the dashboard. */
         fun mix(perSource: List<List<NewsItem>>, max: Int): List<NewsItem> {

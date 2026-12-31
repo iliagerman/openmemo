@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,8 +184,9 @@ object MediaPlugin : OpenMemoPlugin {
                 if (item.audioUrl.isNotEmpty()) {
                     TextButton(onClick = { podcasts.play(item) }) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
                 } else {
+                    val ui = rememberCoroutineScope()
                     TextButton(onClick = {
-                        app.articleReader.read(Article(item.key, item.title, item.source, item.content.ifEmpty { item.summary }), podcasts.speed.value)
+                        ui.launch { app.articleReader.read(Article(item.key, item.title, item.source, NewsPlugin.feed.articleText(item)), podcasts.speed.value) }
                     }) { Icon(Icons.Default.RecordVoiceOver, null); Text("Read aloud") }
                 }
             }
