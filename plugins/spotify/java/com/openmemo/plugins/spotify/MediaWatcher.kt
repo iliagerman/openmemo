@@ -1,5 +1,6 @@
 package com.openmemo.plugins.spotify
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -131,9 +133,27 @@ class MediaWatcher(private val context: Context, private val transport: GlassesT
         }
     }
 
-    /** Opens the followed app's own screen, or [packageName]'s. */
-    fun open(packageName: String? = _nowPlaying.value?.packageName) {
-        packageName ?: return
+    /**
+     * Opens the screen that's playing: the session's own activity, which for a page in an in-app browser tab
+     * (Feeder opening Vanadium, say) is that tab and not the browser's main window. Falls back to launching the app.
+     */
+    fun openPlaying() {
+        val c = controller ?: return
+        val shown = c.sessionActivity?.let { pi ->
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    // The page's app made the intent; let OpenMemo, in front, be the one that starts it.
+                    val options = ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    pi.send(context, 0, null, null, null, null, options.toBundle())
+                } else pi.send()
+            }.onFailure { Log.i(TAG, "session activity didn't open: ${it.message}") }.isSuccess
+        } ?: false
+        if (!shown) open(c.packageName)
+    }
+
+    /** Opens [packageName]'s main screen. */
+    fun open(packageName: String) {
         context.packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?.let(context::startActivity)

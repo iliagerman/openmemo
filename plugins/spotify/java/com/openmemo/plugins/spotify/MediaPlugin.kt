@@ -192,7 +192,7 @@ object MediaPlugin : OpenMemoPlugin {
         val apps = remember { watcher.mediaApps() }
         SectionLabel("Open an app")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (n != null) OutlinedButton(onClick = { watcher.open() }) { Text("Open ${n.appName}") }
+            if (n != null) OutlinedButton(onClick = { watcher.openPlaying() }) { Text("Open ${n.appName}") }
             Box {
                 TextButton(onClick = { choosing = true }, enabled = apps.isNotEmpty()) {
                     Text(if (n == null) "Media apps" else "Others")
