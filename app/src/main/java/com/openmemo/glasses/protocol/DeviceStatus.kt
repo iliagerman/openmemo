@@ -1,6 +1,7 @@
 package com.openmemo.glasses.protocol
 
 import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.Eye
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -23,6 +24,12 @@ internal fun DataPackage.reportedShortcutSlots(metadata: List<JSONObject> = meta
     return List(3) { i -> (array.opt(i) as? Int)?.takeIf { it in 0..255 } ?: return null }
 }
 
+/** The glasses' menu language: `lang` in the 0x01/0x06 reply, a position in [FirmwareLanguages.LIST]. */
+internal fun DataPackage.reportedFirmwareLanguage(metadata: List<JSONObject> = metadataObjects()): Int? {
+    if (serviceId != MemoProtocol.SVC_SYSTEM || commandId != 0x06) return null
+    return metadata.firstOrNull { it.opt("lang") is Int }?.getInt("lang")?.takeIf { it in 0..255 }
+}
+
 /** Keep the previous value on absent or invalid fields. The stock 01/06 reply uses the short keys. */
 internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = true): AppSettings {
     fun field(wire: String, legacy: String, range: IntRange): Int? {
@@ -34,6 +41,18 @@ internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = tru
         screenHeight = field("pos", "screenHeight", 0..8) ?: screenHeight,
         screenDistance = field("dist", "screenDistance", 0..8) ?: screenDistance,
         screenOnTimeSec = field("light_ut", "screenOnTime", 5..20) ?: screenOnTimeSec,
-        autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness
-    )
+        autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness,
+        headSensitivity = (obj.opt("head_sens") as? Int)?.takeIf { stock && it in 0..4 }?.let { it + 1 } ?: headSensitivity,
+        clock24h = (obj.opt("tf") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: clock24h,
+        soundQuiet = (obj.opt("eq_mode") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: soundQuiet
+    ).withEcoStatus(obj, stock)
+}
+
+/** `psm` is eco mode; `sdm` is monocular display, 0 = both sides, else the [Eye] id of the side left on. */
+private fun AppSettings.withEcoStatus(obj: JSONObject, stock: Boolean): AppSettings {
+    if (!stock) return this
+    val eco = (obj.opt("psm") as? Int)?.takeIf { it in 0..1 }?.let { it == 1 } ?: ecoMode
+    val side = (obj.opt("sdm") as? Int)?.takeIf { it in 0..2 } ?: return copy(ecoMode = eco)
+    val eye = Eye.entries.firstOrNull { it.id == side }
+    return copy(ecoMode = eco, monocular = eye != null, monocularEye = eye ?: monocularEye)
 }

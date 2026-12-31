@@ -1,6 +1,6 @@
 # Plugins
 
-Every app under the **Apps** tab is a plugin folder. Gradle finds the folders, adds their code to the
+Every plugin is a folder, shown on **More** or in the bottom bar. Gradle finds the folders, adds their code to the
 build and generates the plugin list (`Plugins.all`). There is nothing to register by hand.
 
 | Folder | In git | In which build | Examples |
@@ -24,7 +24,7 @@ plugins/spotify/
 ```kotlin
 object MyPlugin : OpenMemoPlugin {
     override val title = "My app"
-    override val subtitle = "One line shown in the Apps list"
+    override val subtitle = "One line shown in Settings → App layout"
     override val icon = Icons.Default.Star
     override fun start(app: OpenMemoApp) { /* called once at app start */ }
     override fun onNotificationPosted(sbn: StatusBarNotification) = false   // optional; true = keep off glasses
