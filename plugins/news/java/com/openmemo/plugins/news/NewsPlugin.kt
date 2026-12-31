@@ -1,5 +1,18 @@
 package com.openmemo.plugins.news
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
+import com.openmemo.glasses.ui.Accent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -137,41 +150,102 @@ object NewsPlugin : OpenMemoPlugin {
                     }
                 }
             }
-            NewsCategory.entries.forEach { category ->
-                val sources = state.allSources.filter { it.category == category }
-                if (sources.isEmpty()) return@forEach
-                SectionLabel(category.label)
-                GroupCard {
-                    sources.forEachIndexed { i, source ->
-                        if (i > 0) RowDivider()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                SwitchRow(source.name, source.id in state.enabledIds) { feed.setEnabled(source.id, it) }
-                            }
-                            IconButton(onClick = { feed.remove(source.id) }) { Icon(Icons.Default.Delete, "Remove", tint = TextMuted) }
-                        }
-                    }
-                }
-            }
-            AddFeed()
+            state.categories.forEach { category -> CategorySection(state, category) }
+            NewCategory()
+            AddFeed(state)
             Spacer(Modifier.height(16.dp))
         }
     }
 
+    /** A category's header (tap to fold it, pencil to rename, trash when empty) and, unfolded, its sources. */
     @Composable
-    private fun AddFeed() {
+    private fun CategorySection(state: NewsState, category: NewsGroup) {
+        val sources = state.sourcesIn(category.id)
+        val open = category.id !in state.collapsed
+        var editing by remember { mutableStateOf(false) }
+        var name by remember(category.name) { mutableStateOf(category.name) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).clickable(enabled = !editing) { feed.toggleCollapsed(category.id) },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(if (open) Icons.Default.ExpandMore else Icons.Default.ChevronRight, if (open) "Fold" else "Unfold", tint = TextMuted)
+            if (editing) {
+                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Category name") }, modifier = Modifier.weight(1f))
+                IconButton(enabled = name.isNotBlank(), onClick = { feed.renameCategory(category.id, name); editing = false }) {
+                    Icon(Icons.Default.Check, "Save name", tint = Accent)
+                }
+            } else {
+                val on = sources.count { it.id in state.enabledIds }
+                Text(
+                    category.name.uppercase(), color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Text("  $on of ${sources.size} on", color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, "Rename", tint = TextMuted) }
+                if (sources.isEmpty() && state.categories.size > 1) {
+                    IconButton(onClick = { feed.removeCategory(category.id) }) { Icon(Icons.Default.Delete, "Remove category", tint = TextMuted) }
+                }
+            }
+        }
+        if (!open) return
+        GroupCard {
+            if (sources.isEmpty()) {
+                Text("No feeds yet. Move one here with its folder button.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
+            }
+            sources.forEachIndexed { i, source ->
+                if (i > 0) RowDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        SwitchRow(source.name, source.id in state.enabledIds) { feed.setEnabled(source.id, it) }
+                    }
+                    var moving by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { moving = true }) { Icon(Icons.Default.DriveFileMove, "Move to another category", tint = TextMuted) }
+                        DropdownMenu(expanded = moving, onDismissRequest = { moving = false }) {
+                            state.categories.filter { it.id != category.id }.forEach { target ->
+                                DropdownMenuItem(text = { Text(target.name) }, onClick = { feed.move(source.id, target.id); moving = false })
+                            }
+                        }
+                    }
+                    IconButton(onClick = { feed.remove(source.id) }) { Icon(Icons.Default.Delete, "Remove", tint = TextMuted) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NewCategory() {
+        var name by remember { mutableStateOf("") }
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("New category") }, modifier = Modifier.weight(1f))
+            IconButton(enabled = name.isNotBlank(), onClick = { feed.addCategory(name); name = "" }) {
+                Icon(Icons.Default.Add, "Add category", tint = if (name.isNotBlank()) Accent else TextMuted)
+            }
+        }
+    }
+
+    @Composable
+    private fun AddFeed(state: NewsState) {
         var name by remember { mutableStateOf("") }
         var url by remember { mutableStateOf("") }
+        var categoryId by remember { mutableStateOf(NewsCategory.CUSTOM.name) }
+        val category = state.categories.firstOrNull { it.id == categoryId } ?: state.categories.last()
+        var choosing by remember { mutableStateOf(false) }
         SectionLabel("Add a feed")
         GroupCard {
             OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("RSS address (https://…)") }, modifier = Modifier.fillMaxWidth())
             Text("Any RSS or Atom feed works. For a Bluesky account use https://bsky.app/profile/<handle>/rss. " +
                 "X (Twitter) has no free feed.", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
-            Row {
-                Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { choosing = true }) { Text("In: ${category.name}") }
+                    DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                        state.categories.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { categoryId = c.id; choosing = false }) }
+                    }
+                }
                 Button(enabled = url.startsWith("https://") || url.startsWith("http://"), onClick = {
-                    feed.addCustom(name, url); name = ""; url = ""
+                    feed.addCustom(name, url, category.id); name = ""; url = ""
                 }) { Text("Add") }
             }
         }

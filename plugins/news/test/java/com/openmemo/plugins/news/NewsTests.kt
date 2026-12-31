@@ -60,6 +60,44 @@ class NewsTests {
     }
 
     @Test
+    fun aFeedCanBeMovedToANewCategory() {
+        val ars = NewsSources.BUILT_IN.first { it.id == "ars" }
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+            .withCategory("cat-1", " Reading ").moved("ars", "cat-1")
+        assertEquals("Reading", state.categories.last().name)
+        assertEquals(listOf(ars), state.sourcesIn("cat-1"))
+        assertFalse(ars in state.sourcesIn(NewsCategory.TECH.name))
+    }
+
+    @Test
+    fun aCategoryCanBeRenamedButNotBlanked() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList()).renamed("TECH", "Gadgets")
+        assertEquals("Gadgets", state.categories.first { it.id == "TECH" }.name)
+        assertEquals(state, state.renamed("TECH", "  "))
+    }
+
+    @Test
+    fun onlyAnEmptyCategoryCanBeRemoved() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+        assertEquals(state, state.withoutCategory("TECH"))
+        assertFalse(state.withoutCategory("CUSTOM").categories.any { it.id == "CUSTOM" })
+    }
+
+    @Test
+    fun aSourceWhoseCategoryIsGoneShowsInTheLast() {
+        val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = emptySet(), customSources = listOf(mine), placement = mapOf(mine.id to "cat-gone"))
+        assertEquals(state.categories.last().id, state.categoryOf(mine))
+    }
+
+    @Test
+    fun foldingACategoryIsAToggle() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+        assertTrue("AI" in state.toggledCollapsed("AI").collapsed)
+        assertEquals(state, state.toggledCollapsed("AI").toggledCollapsed("AI"))
+    }
+
+    @Test
     fun removingYourOwnFeedForgetsIt() {
         val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
         val state = NewsState(enabledIds = setOf(mine.id), customSources = listOf(mine)).without(mine.id)

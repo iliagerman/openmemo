@@ -21,17 +21,47 @@ data class NewsState(
     val customSources: List<NewsSource>,
     /** Built-in sources the user took off the list, for good: only clearing the app's data brings them back. */
     val removedIds: Set<String> = emptySet(),
+    val categories: List<NewsGroup> = NewsGroup.DEFAULTS,
+    /** Source id to category id, for sources not in their starting category. */
+    val placement: Map<String, String> = emptyMap(),
+    /** Category ids shown folded up. */
+    val collapsed: Set<String> = emptySet(),
     val headlines: List<NewsItem> = emptyList(),
     val status: String = ""
 ) {
     val allSources get() = NewsSources.BUILT_IN.filterNot { it.id in removedIds } + customSources
     val enabledSources get() = allSources.filter { it.id in enabledIds }
 
+    /** The category a source shows under: where the user put it, else where it started, else the last category. */
+    fun categoryOf(source: NewsSource): String {
+        val id = placement[source.id] ?: source.category.name
+        return if (categories.any { it.id == id }) id else categories.last().id
+    }
+
+    fun sourcesIn(categoryId: String) = allSources.filter { categoryOf(it) == categoryId }
+
+    fun renamed(categoryId: String, name: String) =
+        if (name.isBlank()) this else copy(categories = categories.map { if (it.id == categoryId) it.copy(name = name.trim()) else it })
+
+    fun withCategory(id: String, name: String) =
+        if (name.isBlank()) this else copy(categories = categories + NewsGroup(id, name.trim()))
+
+    /** Only an empty category can go, and never the last one. */
+    fun withoutCategory(categoryId: String) =
+        if (categories.size <= 1 || sourcesIn(categoryId).isNotEmpty()) this
+        else copy(categories = categories.filterNot { it.id == categoryId }, collapsed = collapsed - categoryId)
+
+    fun moved(sourceId: String, categoryId: String) = copy(placement = placement + (sourceId to categoryId))
+
+    fun toggledCollapsed(categoryId: String) =
+        copy(collapsed = if (categoryId in collapsed) collapsed - categoryId else collapsed + categoryId)
+
     /** Takes a source off the list: one of the user's own is forgotten, a built-in one is hidden. */
     fun without(id: String) = copy(
         customSources = customSources.filterNot { it.id == id },
         removedIds = if (NewsSources.BUILT_IN.any { it.id == id }) removedIds + id else removedIds,
-        enabledIds = enabledIds - id
+        enabledIds = enabledIds - id,
+        placement = placement - id
     )
 }
 
@@ -46,10 +76,17 @@ class NewsFeed(context: Context) {
 
     fun setEnabled(id: String, on: Boolean) = save(_state.value.copy(enabledIds = if (on) _state.value.enabledIds + id else _state.value.enabledIds - id))
 
-    fun addCustom(name: String, url: String) {
+    fun addCustom(name: String, url: String, categoryId: String) {
         val source = NewsSource("custom-${System.currentTimeMillis()}", name.ifBlank { url }, url.trim(), NewsCategory.CUSTOM)
-        save(_state.value.copy(customSources = _state.value.customSources + source, enabledIds = _state.value.enabledIds + source.id))
+        save(_state.value.copy(customSources = _state.value.customSources + source, enabledIds = _state.value.enabledIds + source.id)
+            .moved(source.id, categoryId))
     }
+
+    fun renameCategory(id: String, name: String) = save(_state.value.renamed(id, name))
+    fun addCategory(name: String) = save(_state.value.withCategory("cat-${System.currentTimeMillis()}", name))
+    fun removeCategory(id: String) = save(_state.value.withoutCategory(id))
+    fun move(sourceId: String, categoryId: String) = save(_state.value.moved(sourceId, categoryId))
+    fun toggleCollapsed(id: String) = save(_state.value.toggledCollapsed(id))
 
     fun remove(id: String) = save(_state.value.without(id))
 
@@ -84,13 +121,23 @@ class NewsFeed(context: Context) {
                 NewsSource(o.getString("id"), o.getString("name"), o.getString("url"), NewsCategory.CUSTOM)
             }
         }
-        return NewsState(enabled, custom, prefs.getStringSet("removed", null) ?: emptySet())
+        val categories = prefs.getString("categories", null)?.let { JSONArray(it) }?.let { arr ->
+            (0 until arr.length()).map { i -> arr.getJSONObject(i).let { NewsGroup(it.getString("id"), it.getString("name")) } }
+        }?.takeIf { it.isNotEmpty() } ?: NewsGroup.DEFAULTS
+        val placement = JSONObject(prefs.getString("placement", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        return NewsState(
+            enabled, custom, prefs.getStringSet("removed", null) ?: emptySet(),
+            categories, placement, prefs.getStringSet("collapsed", null) ?: emptySet()
+        )
     }
 
     private fun save(next: NewsState) {
         _state.value = next
         val custom = JSONArray(next.customSources.map { JSONObject().put("id", it.id).put("name", it.name).put("url", it.url) })
-        prefs.edit().putStringSet("enabled", next.enabledIds).putStringSet("removed", next.removedIds).putString("custom", custom.toString()).apply()
+        val categories = JSONArray(next.categories.map { JSONObject().put("id", it.id).put("name", it.name) })
+        prefs.edit().putStringSet("enabled", next.enabledIds).putStringSet("removed", next.removedIds)
+            .putString("categories", categories.toString()).putString("placement", JSONObject(next.placement as Map<*, *>).toString())
+            .putStringSet("collapsed", next.collapsed).putString("custom", custom.toString()).apply()
     }
 
     companion object {
