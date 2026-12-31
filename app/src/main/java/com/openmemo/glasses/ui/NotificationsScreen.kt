@@ -163,8 +163,10 @@ fun NotificationsScreen(app: OpenMemoApp) {
             Spacer(Modifier.height(8.dp))
             SettingToggle("Forward notifications to glasses", settings.notificationsEnabled) { v ->
                 app.settingsStore.update { it.copy(notificationsEnabled = v) }
-                // The glasses' Notifications menu only keeps what arrives while they're told notifications are on.
-                apply.send(MemoProtocol.setNotificationsEnabled(v))
+                // The glasses' Notifications menu only keeps what arrives while they're told notifications are on;
+                // turned off, it's emptied too, as the official app does.
+                if (v) apply.send(MemoProtocol.setNotificationsEnabled(true))
+                else apply.send(MemoProtocol.setNotificationsEnabled(false), MemoProtocol.clearNotificationsMenu())
             }
             ChoiceRow(
                 "On the glasses",

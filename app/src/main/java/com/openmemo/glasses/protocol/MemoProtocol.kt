@@ -555,6 +555,12 @@ object MemoProtocol {
      */
     fun setNotificationAutoClear(minutes: Int) = DataPackage(SVC_SYSTEM, 0x93, listOf(TlvField.int8(minutes.coerceIn(0, 120))))
 
+    /**
+     * Empties the glasses' Notifications menu (0x01 / 0x92, no fields). The official app sends it after turning
+     * notifications off (`0x05 / 0x03` 0) (**HCI capture** on 1.0.4.127).
+     */
+    fun clearNotificationsMenu() = DataPackage(SVC_SYSTEM, 0x92, emptyList())
+
     /** Notification scroll speed (0x05 / 0x04). */
     fun setNotificationSpeed(speed: Int) = DataPackage(SVC_NOTIFICATION, 0x04, listOf(TlvField.int8(speed)))
 

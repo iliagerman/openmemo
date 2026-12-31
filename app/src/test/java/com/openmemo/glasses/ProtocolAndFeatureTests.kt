@@ -105,6 +105,9 @@ class ProtocolAndFeatureTests {
             val pkg = MemoProtocol.setNotificationAutoClear(minutes)
             assertEquals(listOf(0x01, 0x93, minutes), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields.single().asUint8()))
         }
+        // Turned off, the official app then empties the Notifications menu: 0x01/0x92, no fields.
+        val clear = MemoProtocol.clearNotificationsMenu()
+        assertEquals(listOf(0x01, 0x92, 0), listOf(clear.serviceId, clear.commandId, clear.bodyFields.size))
     }
 
     @Test
