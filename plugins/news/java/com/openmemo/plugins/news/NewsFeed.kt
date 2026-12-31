@@ -26,11 +26,14 @@ data class NewsState(
     val placement: Map<String, String> = emptyMap(),
     /** Category ids shown folded up. */
     val collapsed: Set<String> = emptySet(),
+    /** Sources whose items carried audio when last fetched: the podcasts the Media page lists. */
+    val podcastIds: Set<String> = emptySet(),
     val headlines: List<NewsItem> = emptyList(),
     val status: String = ""
 ) {
     val allSources get() = NewsSources.BUILT_IN.filterNot { it.id in removedIds } + customSources
     val enabledSources get() = allSources.filter { it.id in enabledIds }
+    val podcasts get() = allSources.filter { it.id in podcastIds }
 
     /** The category a source shows under: where the user put it, else where it started, else the last category. */
     fun categoryOf(source: NewsSource): String {
@@ -127,12 +130,23 @@ class NewsFeed(context: Context) {
         val failed = results.filter { it.second.isFailure }.map { it.first.name }
         results.filter { it.second.isFailure }.forEach { (s, r) -> Log.w(TAG, "${s.name}: ${r.exceptionOrNull()?.message}") }
         val headlines = mix(results.mapNotNull { it.second.getOrNull() }, MAX_HEADLINES)
+        // A feed that failed this time keeps whatever it was; the others say afresh whether they have episodes.
+        val fetched = results.filter { it.second.isSuccess }
+        val podcastIds = _state.value.podcastIds - fetched.map { it.first.id }.toSet() +
+            fetched.filter { (_, r) -> r.getOrThrow().any { it.audioUrl.isNotEmpty() } }.map { it.first.id }
+        if (podcastIds != _state.value.podcastIds) save(_state.value.copy(podcastIds = podcastIds))
         _state.value = _state.value.copy(
             headlines = headlines,
             status = "${headlines.size} headlines from ${sources.size - failed.size} sources" +
                 if (failed.isEmpty()) "" else " (failed: ${failed.joinToString()})"
         )
         return headlines
+    }
+
+    /** A podcast feed's episodes, newest first: the whole feed, not just what made the headlines. */
+    suspend fun episodes(sourceId: String): List<NewsItem> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val source = _state.value.allSources.firstOrNull { it.id == sourceId } ?: return@withContext emptyList()
+        fetch(source).filter { it.audioUrl.isNotEmpty() }.sortedByDescending { it.publishedSec }
     }
 
     private fun fetch(source: NewsSource): List<NewsItem> {
@@ -157,7 +171,8 @@ class NewsFeed(context: Context) {
         val placement = JSONObject(prefs.getString("placement", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
         return NewsState(
             enabled, custom, prefs.getStringSet("removed", null) ?: emptySet(),
-            categories, placement, prefs.getStringSet("collapsed", null) ?: emptySet()
+            categories, placement, prefs.getStringSet("collapsed", null) ?: emptySet(),
+            prefs.getStringSet("podcasts", null) ?: emptySet()
         )
     }
 
@@ -167,7 +182,7 @@ class NewsFeed(context: Context) {
         val categories = JSONArray(next.categories.map { JSONObject().put("id", it.id).put("name", it.name) })
         prefs.edit().putStringSet("enabled", next.enabledIds).putStringSet("removed", next.removedIds)
             .putString("categories", categories.toString()).putString("placement", JSONObject(next.placement as Map<*, *>).toString())
-            .putStringSet("collapsed", next.collapsed).putString("custom", custom.toString()).apply()
+            .putStringSet("collapsed", next.collapsed).putStringSet("podcasts", next.podcastIds).putString("custom", custom.toString()).apply()
     }
 
     companion object {

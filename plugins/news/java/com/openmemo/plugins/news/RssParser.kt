@@ -7,8 +7,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** [summary] is the item's description as plain text, shown when the item is opened on the glasses; may be empty. */
-data class NewsItem(val title: String, val source: String, val link: String, val publishedSec: Long, val summary: String = "")
+/**
+ * [summary] is the item's description as plain text, shown when the item is opened on the glasses; may be empty.
+ * [audioUrl] is a podcast episode's audio (empty for an article), [durationSec] its length if the feed says (else 0).
+ */
+data class NewsItem(
+    val title: String, val source: String, val link: String, val publishedSec: Long, val summary: String = "",
+    val audioUrl: String = "", val durationSec: Long = 0
+)
 
 /** Reads RSS 2.0 (<item>) and Atom (<entry>) feeds. */
 object RssParser {
@@ -31,8 +37,28 @@ object RssParser {
             if (title.isEmpty()) return@mapNotNull null
             val link = text(e, "link").ifEmpty { (e.getElementsByTagName("link").item(0) as? Element)?.getAttribute("href").orEmpty() }
             val date = listOf("pubDate", "published", "updated", "dc:date").firstNotNullOfOrNull { tag -> text(e, tag).takeIf { it.isNotEmpty() } }
-            NewsItem(title, sourceName, link, date?.let(::parseDate) ?: 0L, cleanTitle(description))
+            NewsItem(title, sourceName, link, date?.let(::parseDate) ?: 0L, cleanTitle(description),
+                audio(e), parseDuration(text(e, "itunes:duration")))
         }
+    }
+
+    /** RSS <enclosure url type="audio/…">, Atom <link rel="enclosure">, or <media:content> with audio. */
+    private fun audio(e: Element): String {
+        fun Element.isAudio() = getAttribute("type").startsWith("audio/") ||
+            (getAttribute("type").isEmpty() && AUDIO_EXT.containsMatchIn(getAttribute("url").ifEmpty { getAttribute("href") }))
+        fun elements(tag: String) = e.getElementsByTagName(tag).let { l -> (0 until l.length).map { l.item(it) as Element } }
+        return elements("enclosure").firstOrNull { it.isAudio() }?.getAttribute("url")
+            ?: elements("link").firstOrNull { it.getAttribute("rel") == "enclosure" && it.isAudio() }?.getAttribute("href")
+            ?: elements("media:content").firstOrNull { it.isAudio() }?.getAttribute("url")
+            ?: ""
+    }
+
+    private val AUDIO_EXT = Regex("\\.(mp3|m4a|aac|ogg|opus|wav)(\\?|$)", RegexOption.IGNORE_CASE)
+
+    /** itunes:duration: "1:02:05", "62:05" or "3725" seconds; 0 when missing or unreadable. */
+    fun parseDuration(raw: String): Long {
+        val parts = raw.trim().split(":").map { it.trim().toLongOrNull() ?: return 0 }
+        return parts.fold(0L) { acc, p -> acc * 60 + p }
     }
 
     private fun text(e: Element, tag: String): String {

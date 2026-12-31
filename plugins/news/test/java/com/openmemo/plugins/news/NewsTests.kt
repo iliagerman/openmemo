@@ -43,6 +43,35 @@ class NewsTests {
     }
 
     @Test
+    fun readsEpisodeAudioAndLength() {
+        val items = feed("""<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+            <item><title>Episode 2</title><enclosure url="https://cdn.example/ep2.mp3" type="audio/mpeg" length="1"/>
+              <itunes:duration>1:02:05</itunes:duration></item>
+            <item><title>Episode 1</title><enclosure url="https://cdn.example/ep1.m4a?x=1" length="1"/>
+              <itunes:duration>754</itunes:duration></item>
+            <item><title>Cover art post</title><enclosure url="https://cdn.example/a.jpg" type="image/jpeg"/></item>
+            </channel></rss>""")
+        assertEquals(listOf("https://cdn.example/ep2.mp3", "https://cdn.example/ep1.m4a?x=1", ""), items.map { it.audioUrl })
+        assertEquals(listOf(3725L, 754L, 0L), items.map { it.durationSec })
+    }
+
+    @Test
+    fun readsAtomEpisodeAudio() {
+        val items = feed("""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Show</title>
+            <link rel="alternate" href="https://show.example/1"/><link rel="enclosure" type="audio/ogg" href="https://show.example/1.ogg"/>
+            </entry></feed>""")
+        assertEquals("https://show.example/1", items.single().link)
+        assertEquals("https://show.example/1.ogg", items.single().audioUrl)
+    }
+
+    @Test
+    fun durationsThatCantBeReadAreZero() {
+        assertEquals(0L, RssParser.parseDuration(""))
+        assertEquals(0L, RssParser.parseDuration("about an hour"))
+        assertEquals(3725L, RssParser.parseDuration(" 62:05 "))
+    }
+
+    @Test
     fun mixTakesTurnsBetweenSources() {
         val busy = (1..10).map { NewsItem("busy $it", "A", "", 100L + it) }
         val quiet = listOf(NewsItem("quiet", "B", "", 50L))
