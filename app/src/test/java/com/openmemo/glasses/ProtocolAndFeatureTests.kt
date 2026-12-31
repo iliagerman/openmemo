@@ -119,6 +119,15 @@ class ProtocolAndFeatureTests {
     }
 
     @Test
+    fun lyricsDynamicDashboard_matchesCapture() {
+        // The Lyrics card's Dynamic Dashboard: 0x01/0x84 [0] off, [1] on (HCI capture, 1.0.4.127).
+        listOf(false to 0, true to 1).forEach { (on, byte) ->
+            val pkg = MemoProtocol.setMediaDynamicDashboard(on)
+            assertEquals(listOf(0x01, 0x84, byte), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields.single().asUint8()))
+        }
+    }
+
+    @Test
     fun hebrewBidiVisualShaping_reordersHebrewWhileKeepingEnglishLtr() {
         val shaped = HebrewGlyphEngine.shapeForGlasses("שלום", enableVisualRtl = true)
         assertEquals("םולש", shaped)

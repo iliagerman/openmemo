@@ -179,7 +179,10 @@ object MemoProtocol {
         SVC_SYSTEM, 0x69, listOf(TlvField.int8(if (enabled) 1 else 0))
     )
 
-    /** Media dynamic dashboard toggle (0x01 / 0x84). */
+    /**
+     * The Lyrics card's Dynamic Dashboard (0x01 / 0x84, Int8 1 or 0). The official app sends it only when its
+     * switch changes, not on connect; its Auto Fullscreen sends nothing (**HCI capture** on 1.0.4.127).
+     */
     fun setMediaDynamicDashboard(enabled: Boolean) = DataPackage(
         SVC_SYSTEM, 0x84, listOf(TlvField.int8(if (enabled) 1 else 0))
     )
