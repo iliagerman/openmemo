@@ -40,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.ai.VoiceCommand
+import com.openmemo.glasses.bluetooth.ConnectionState
+import com.openmemo.glasses.protocol.MemoProtocol
+import com.openmemo.glasses.ui.ApplyResult
+import com.openmemo.glasses.ui.rememberGlassesApply
 import com.openmemo.glasses.plugins.OpenMemoPlugin
 import com.openmemo.glasses.ui.GroupCard
 import com.openmemo.glasses.ui.SectionLabel
@@ -103,6 +107,7 @@ object MediaPlugin : OpenMemoPlugin {
             GroupCard {
                 SwitchRow("Show new tracks on glasses", show) { watcher.setShowOnGlasses(it) }
             }
+            LyricsCard(app)
             OpenApp(now)
             Text(
                 "On the glasses: long-press the temple and say \"next song\", \"previous song\", \"pause\" or \"play\" " +
@@ -136,6 +141,24 @@ object MediaPlugin : OpenMemoPlugin {
                 }
             }
         }
+    }
+
+    /** The glasses' dashboard card for media, Lyrics, and its one setting. */
+    @Composable
+    private fun LyricsCard(app: OpenMemoApp) {
+        val apply = rememberGlassesApply(app)
+        val connected = app.transport.status.collectAsState().value.state == ConnectionState.CONNECTED
+        val dynamic = app.settingsStore.settings.collectAsState().value.mediaDynamicDashboard
+        SectionLabel("Lyrics card on the glasses")
+        GroupCard {
+            SwitchRow("Dynamic dashboard", dynamic,
+                subtitle = "The official app's Lyrics setting of the same name. Put the card on the dashboard on the Device page, under Component area.",
+                enabled = connected) { on ->
+                app.settingsStore.update { it.copy(mediaDynamicDashboard = on) }
+                apply.send(MemoProtocol.setMediaDynamicDashboard(on))
+            }
+        }
+        ApplyResult(apply)
     }
 
     /** A bar that follows playback and seeks where it's let go. */

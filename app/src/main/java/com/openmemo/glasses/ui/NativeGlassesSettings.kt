@@ -120,15 +120,6 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
                 scope.launch { app.calendarSync.syncToGlasses() }
             }
         }
-        if (DashboardCard.MEDIA in draft.order) {
-            val dynamic = app.settingsStore.settings.collectAsState().value.mediaDynamicDashboard
-            RowDivider()
-            SwitchRow("Media card: dynamic dashboard", dynamic,
-                subtitle = "The official app's Lyrics setting of the same name.", enabled = connected) { on ->
-                app.settingsStore.update { it.copy(mediaDynamicDashboard = on) }
-                apply.send(MemoProtocol.setMediaDynamicDashboard(on))
-            }
-        }
         RowDivider()
         SwitchRow(
             "Show function menu entry", draft.menuEntry,
