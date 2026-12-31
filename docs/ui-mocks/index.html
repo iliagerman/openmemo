@@ -358,7 +358,7 @@ const themes = [
 ];
 const tabs = [["home", "Home", "home"], ["day", "My day", "day"], ["ai", "AI", "ai"], ["record", "Record", "rec"], ["prompter", "Prompter", "prompt"]];
 const screens = { home: "Home", day: "My day", ai: "AI", record: "Record", prompter: "Prompter", apps: "Apps", notifications: "Notifications" };
-const settingsPages = { root: "Settings", glasses: "Glasses", aiservice: "AI service", recordings: "Recordings", notif: "Notifications", layout: "App layout", advanced: "Advanced" };
+const settingsPages = { root: "Settings", glasses: "Glasses", aiservice: "Agent Settings", recordings: "Recordings", notif: "Notifications", layout: "App layout", advanced: "Advanced" };
 
 /* ---------- small builders ---------- */
 const hdr = (title, opts = {}) => `<div class="hdr">
@@ -512,7 +512,7 @@ function settingsPage(p) {
   if (p === "root") return `${hdr("Settings", { back })}
     <div class="stack reveal"><div class="card list">
       ${row("Glasses", "Shortcuts panel, temple button, display", "glasses", undefined, 'data-act="set:glasses"')}
-      ${row("AI service", "Server address, key, voice", "ai", undefined, 'data-act="set:aiservice"')}
+      ${row("Agent Settings", "Server address, key, voice", "ai", undefined, 'data-act="set:aiservice"')}
       ${row("Recordings", "Microphone, uploads", "mic", undefined, 'data-act="set:recordings"')}
       ${row("Notifications", "Which apps reach the glasses", "bell", undefined, 'data-act="set:notif"')}
       ${row("App layout", "Tabs, order, start page", "layout", undefined, 'data-act="set:layout"')}
@@ -521,7 +521,7 @@ function settingsPage(p) {
   if (p === "glasses") return `${hdr("Glasses", { back })}
     <div class="stack reveal"><div class="card">${slider("Brightness", "brightness", 9)}${slider("Text size", "fontSize", 8)}</div>
       <div class="card list">${row("Long-press the temple", "Ask the AI", "mic")}${row("Shortcuts panel", "Teleprompter · Maps · News", "apps")}${row("Wake word", "Say “Hey Memo”", "ai", sw("wake"))}</div></div>`;
-  if (p === "aiservice") return `${hdr("AI service", { back })}
+  if (p === "aiservice") return `${hdr("Agent Settings", { back })}
     <div class="stack reveal"><div class="field"><label>Server address</label><input value="https://ai.ilia.dev"></div><div class="field"><label>Key</label><input type="password" value="xxxxxxxxxxxx"></div>
       <div class="card list">${row("Proactive messages", "Let the AI speak first", "ai", sw("proactive"))}${row("Voice", "Alloy", "mic")}</div><button class="btn wide">Test connection</button></div>`;
   if (p === "recordings") return `${hdr("Recordings", { back })}

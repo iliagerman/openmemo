@@ -15,14 +15,12 @@ import com.openmemo.glasses.protocol.HebrewGlyphEngine
 import com.openmemo.glasses.protocol.MemoProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class CapturedNotification(
@@ -43,12 +41,11 @@ data class CapturedNotification(
 
 /**
  * Global repository holding live Android notifications + RemoteInput reply handles,
- * supporting FULL message reading, glasses auto-dismiss/manual dismiss, and direct reply.
+ * supporting FULL message reading, manual dismiss, and direct reply.
  */
 object NotificationBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val glassesIdGen = AtomicInteger(100)
-    private val autoDismissJobs = ConcurrentHashMap<Int, Job>()
 
     @Volatile
     private var activeService: MemoNotificationListener? = null
@@ -125,7 +122,6 @@ object NotificationBridge {
 
     /** Dismisses a notification from both the glasses AND the Android status bar. */
     fun dismissNotification(app: OpenMemoApp, item: CapturedNotification) {
-        autoDismissJobs.remove(item.glassesId)?.cancel()
         removeByKey(item.key)
         runCatching { activeService?.cancelNotification(item.key) }
         scope.launch {
@@ -138,22 +134,10 @@ object NotificationBridge {
 
     /** Immediately clears all floating/stacked notifications on the glasses lenses. */
     fun clearAllOnGlasses(app: OpenMemoApp) {
-        autoDismissJobs.values.forEach { it.cancel() }
-        autoDismissJobs.clear()
         latestPushedReplyTarget = null
         scope.launch {
             app.transport.sendAckTracked(MemoProtocol.clearAllNotifications(), waitAck = false)
             app.transport.closeTextDisplay()
-        }
-    }
-
-    internal fun scheduleAutoDismiss(app: OpenMemoApp, glassesId: Int, delaySec: Int) {
-        autoDismissJobs.remove(glassesId)?.cancel()
-        if (delaySec <= 0) return
-        autoDismissJobs[glassesId] = scope.launch {
-            delay(delaySec * 1000L)
-            app.transport.sendAckTracked(MemoProtocol.clearAllNotifications(), waitAck = false)
-            autoDismissJobs.remove(glassesId)
         }
     }
 }
@@ -287,6 +271,13 @@ class MemoNotificationListener : NotificationListenerService() {
             Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_SYSTEM
         )
+        /** The phone is unlocked with its screen on. */
+        private fun phoneInUse(context: android.content.Context): Boolean {
+            val power = context.getSystemService(android.os.PowerManager::class.java)
+            val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+            return power?.isInteractive == true && keyguard?.isKeyguardLocked == false
+        }
+
         suspend fun pushNotificationToGlasses(app: OpenMemoApp, item: CapturedNotification) {
             val cfg = app.settingsStore.settings.value
             val body = if (cfg.readFullMessage) item.fullText else item.summaryText
@@ -297,6 +288,8 @@ class MemoNotificationListener : NotificationListenerService() {
             val shapedApp = HebrewGlyphEngine.shapeForGlasses(item.appName, cfg.visualRtlOrder)
             val shapedTitle = HebrewGlyphEngine.shapeForGlasses(item.title, cfg.visualRtlOrder)
 
+            // As the official app: while the phone is in use, the glasses save it to their list without popping up.
+            val quiet = cfg.notifQuietWhilePhoneInUse && phoneInUse(app)
             val maxPerPage = cfg.notifCharsPerPage.coerceIn(40, 400)
             val pages = if (cfg.readFullMessage && cfg.autoPaginateLongMessages && body.length > maxPerPage) {
                 body.chunked(maxPerPage)
@@ -313,17 +306,15 @@ class MemoNotificationListener : NotificationListenerService() {
                         appName = shapedApp,
                         title = shapedTitle + pageTag,
                         content = shapedContent,
-                        packageName = item.packageName
+                        packageName = item.packageName,
+                        action = if (cfg.notifIconStyle) MemoProtocol.NOTIFY_ICON else MemoProtocol.NOTIFY_FULL_TEXT,
+                        silent = quiet
                     ),
                     waitAck = false
                 )
                 if (idx < pages.lastIndex) {
                     delay(cfg.notifPageDelaySec.coerceIn(2, 15) * 1000L)
                 }
-            }
-
-            if (cfg.notifAutoDismissSec > 0) {
-                NotificationBridge.scheduleAutoDismiss(app, item.glassesId, cfg.notifAutoDismissSec)
             }
         }
     }

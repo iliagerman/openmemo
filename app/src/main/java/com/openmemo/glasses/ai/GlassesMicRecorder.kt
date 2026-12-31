@@ -17,9 +17,14 @@ import kotlin.math.sqrt
 object GlassesMicRecorder {
     const val SAMPLE_RATE = 16_000
 
-    /** Blocking; returns 16 kHz mono PCM16, or an empty array when nothing could be recorded. */
+    /**
+     * Blocking; returns 16 kHz mono PCM16, or an empty array when nothing could be recorded.
+     * [onLive] runs once the mic really delivers sound: the glasses' SCO mic sends exact zeros for about a
+     * second after the link opens, and words spoken then are lost. Those frames are dropped, and the turn's
+     * "Listening…" waits for [onLive]. If the mic stays silent for [MAX_WAIT_FOR_LIVE_MS], recording goes on anyway.
+     */
     @SuppressLint("MissingPermission") // RECORD_AUDIO is granted before any voice turn starts
-    fun recordUtterance(cancelled: AtomicBoolean): ByteArray {
+    fun recordUtterance(cancelled: AtomicBoolean, onLive: () -> Unit = {}): ByteArray {
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 4)
@@ -31,10 +36,20 @@ object GlassesMicRecorder {
         val detector = EndOfSpeechDetector()
         val frame = ByteArray(FRAME_BYTES)
         rec.startRecording()
+        var live = false
+        var waitedMs = 0
         try {
             while (!cancelled.get()) {
                 val n = rec.read(frame, 0, frame.size)
                 if (n <= 0) break
+                if (!live) {
+                    if (isDigitalSilence(frame, n) && waitedMs < MAX_WAIT_FOR_LIVE_MS) {
+                        waitedMs += FRAME_MS
+                        continue
+                    }
+                    live = true
+                    onLive()
+                }
                 out.write(frame, 0, n)
                 if (detector.onFrame(rms(frame, n))) break
             }
@@ -56,6 +71,12 @@ object GlassesMicRecorder {
         return header.array() + pcm
     }
 
+    /** True when every sample is exactly zero: no sound reaches the app yet, not even the mic's own noise. */
+    fun isDigitalSilence(frame: ByteArray, length: Int): Boolean {
+        for (i in 0 until length) if (frame[i].toInt() != 0) return false
+        return true
+    }
+
     fun rms(frame: ByteArray, length: Int): Double {
         var sum = 0.0
         var i = 0
@@ -67,7 +88,9 @@ object GlassesMicRecorder {
         return sqrt(sum / (length / 2).coerceAtLeast(1))
     }
 
+    private const val FRAME_MS = 20
     private const val FRAME_BYTES = SAMPLE_RATE * 2 / 50 // 20 ms
+    const val MAX_WAIT_FOR_LIVE_MS = 3_000
 }
 
 /**
@@ -75,7 +98,11 @@ object GlassesMicRecorder {
  * that follows speech, after [noSpeechMs] with no speech at all, or at [maxMs].
  */
 class EndOfSpeechDetector(
-    private val speechRms: Double = 700.0,
+    /**
+     * Speech through the glasses mic measures RMS 100–1000 (mostly 200–600) and their silence about 1, so 700
+     * took the softer half of a sentence for a pause and stopped mid-question.
+     */
+    private val speechRms: Double = 150.0,
     private val silenceAfterSpeechMs: Int = 1_200,
     private val noSpeechMs: Int = 5_000,
     private val maxMs: Int = 10_000,

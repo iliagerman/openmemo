@@ -1,6 +1,8 @@
 package com.openmemo.plugins.news
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewsTests {
@@ -12,7 +14,15 @@ class NewsTests {
             <item><title>First &amp; best</title><link>https://a/1</link><pubDate>Sat, 28 Nov 2026 22:29:00 +0000</pubDate></item>
             </channel></rss>""")
         assertEquals("First & best", items.single().title)
+        assertEquals("", items.single().summary)
         assertEquals(1795904940L, items.single().publishedSec)
+    }
+
+    @Test
+    fun keepsTheDescriptionAsPlainText() {
+        val items = feed("""<rss><channel><item><title>Ep 1</title>
+            <description>&lt;p&gt;In this episode &amp;amp; more.&lt;/p&gt;</description></item></channel></rss>""")
+        assertEquals("In this episode & more.", items.single().summary)
     }
 
     @Test
@@ -39,6 +49,87 @@ class NewsTests {
         val mixed = NewsFeed.mix(listOf(busy, quiet), 3)
         assertEquals(listOf("busy 10", "quiet", "busy 9"), mixed.map { it.title })
     }
+
+    @Test
+    fun aRemovedDefaultFeedStaysOff() {
+        val ars = NewsSources.BUILT_IN.first { it.id == "ars" }
+        val state = NewsState(enabledIds = setOf("ars"), customSources = emptyList()).without("ars")
+        assertFalse(ars in state.allSources)
+        assertFalse("ars" in state.enabledIds)
+        assertFalse(ars in state.copy(enabledIds = setOf("ars")).enabledSources)
+    }
+
+    @Test
+    fun aFeedCanBeMovedToANewCategory() {
+        val ars = NewsSources.BUILT_IN.first { it.id == "ars" }
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+            .withCategory("cat-1", " Reading ").moved("ars", "cat-1")
+        assertEquals("Reading", state.categories.last().name)
+        assertEquals(listOf(ars), state.sourcesIn("cat-1"))
+        assertFalse(ars in state.sourcesIn(NewsCategory.TECH.name))
+    }
+
+    @Test
+    fun aCategoryCanBeRenamedButNotBlanked() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList()).renamed("TECH", "Gadgets")
+        assertEquals("Gadgets", state.categories.first { it.id == "TECH" }.name)
+        assertEquals(state, state.renamed("TECH", "  "))
+    }
+
+    @Test
+    fun onlyAnEmptyCategoryCanBeRemoved() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+        assertEquals(state, state.withoutCategory("TECH"))
+        assertFalse(state.withoutCategory("CUSTOM").categories.any { it.id == "CUSTOM" })
+    }
+
+    @Test
+    fun aSourceWhoseCategoryIsGoneShowsInTheLast() {
+        val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = emptySet(), customSources = listOf(mine), placement = mapOf(mine.id to "cat-gone"))
+        assertEquals(state.categories.last().id, state.categoryOf(mine))
+    }
+
+    @Test
+    fun foldingACategoryIsAToggle() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+        assertTrue("AI" in state.toggledCollapsed("AI").collapsed)
+        assertEquals(state, state.toggledCollapsed("AI").toggledCollapsed("AI"))
+    }
+
+    @Test
+    fun anExportedListReadsBackWithItsCategories() {
+        val mine = NewsSource("custom-1", "Tom & Jerry's \"feed\"", "https://example.com/feed?a=1&b=2", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = emptySet(), customSources = listOf(mine)).withCategory("cat-1", "Reading").moved(mine.id, "cat-1")
+        val feeds = Opml.parse(Opml.write(state).byteInputStream())
+        assertEquals(state.allSources.size, feeds.size)
+        assertEquals(OpmlFeed(mine.name, mine.url, "Reading"), feeds.last())
+    }
+
+    @Test
+    fun importsAnotherReadersFileIntoMatchingOrNewCategories() {
+        val opml = """<?xml version="1.0"?><opml version="1.0"><head/><body>
+            <outline text="tech"><outline text="Ars again" type="rss" xmlUrl="https://feeds.arstechnica.com/arstechnica/index"/>
+              <outline text="Some blog" type="rss" xmlUrl="https://blog.example/rss"/></outline>
+            <outline text="Podcasts"><outline title="A show" xmlUrl="https://pod.example/feed"/></outline>
+            <outline text="Loose" xmlUrl="https://loose.example/atom"/>
+            <outline text="No address"/></body></opml>"""
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList()).imported(Opml.parse(opml.byteInputStream())) { "x$it" }
+        val byName = state.customSources.associateBy { it.name }
+        assertEquals(setOf("Some blog", "A show", "Loose"), byName.keys)
+        assertEquals("TECH", state.categoryOf(byName.getValue("Some blog")))
+        assertEquals("Podcasts", state.categories.first { it.id == state.categoryOf(byName.getValue("A show")) }.name)
+        assertEquals("CUSTOM", state.categoryOf(byName.getValue("Loose")))
+        assertTrue(byName.values.all { it.id in state.enabledIds })
+    }
+
+    @Test
+    fun removingYourOwnFeedForgetsIt() {
+        val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = setOf(mine.id), customSources = listOf(mine)).without(mine.id)
+        assertTrue(state.customSources.isEmpty())
+        assertTrue(state.removedIds.isEmpty())
+    }
 }
 
 class NewsOnGlassesTest {
@@ -53,4 +144,29 @@ class NewsOnGlassesTest {
         assertEquals("1795904940", first.getString("t"))
         org.junit.Assert.assertTrue(first.getInt("id") > 0)
     }
-}
+
+    @Test
+    fun itemsAreNumberedByTheirPlaceInTheHeadlines() {
+        val items = (1..12).map { NewsItem("Headline $it", "Src", "https://x/$it", 1795904940L) }
+        val page = org.json.JSONArray(NewsOnGlasses.json(items.drop(3), firstId = 4))
+        assertEquals(listOf(4, 5, 6), (0 until page.length()).map { page.getJSONObject(it).getInt("id") })
+        // Opening the card asks for up to 10 (0x02/0x10 [6, 10]); the answer is 0x02/0x11 [6, items, 1] (HCI capture).
+        val reply = NewsOnGlasses.packet(NewsOnGlasses.json(items, max = NewsOnGlasses.MAX_LIST), reply = true)
+        assertEquals(listOf(0x02, 0x11, 6, 1), listOf(reply.serviceId, reply.commandId, reply.bodyFields.first().asUint8(), reply.bodyFields.last().asUint8()))
+        assertEquals(10, org.json.JSONArray(reply.bodyFields[1].asUtf8()).length())
+    }
+
+    @Test
+    fun anOpenedItemIsAnsweredWithItsText() {
+        // 0x02/0x13 [6, kind, {"id","detail"}] with a trailing NUL, as the official app answers 0x02/0x12 (HCI capture).
+        val item = NewsItem("Headline", "Src", "https://x/1", 0L, "What happened, in a few lines.")
+        assertEquals("Headline\nWhat happened, in a few lines.", NewsOnGlasses.detail(item))
+        val pkg = NewsOnGlasses.detailPacket(1, 7, NewsOnGlasses.detail(item))
+        assertEquals(listOf(0x02, 0x13, 6, 1), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields[0].asUint8(), pkg.bodyFields[1].asUint8()))
+        val text = pkg.bodyFields[2].asUtf8()
+        org.junit.Assert.assertTrue(text.endsWith("\u0000"))
+        assertEquals(7, org.json.JSONObject(text.trimEnd('\u0000')).getInt("id"))
+        val long = NewsOnGlasses.detail(item.copy(summary = "x".repeat(2000)))
+        assertEquals(NewsOnGlasses.MAX_DETAIL, long.length)
+        assertEquals("Headline", NewsOnGlasses.detail(item.copy(summary = "")))
+    }}
