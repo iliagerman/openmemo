@@ -287,7 +287,7 @@ class GlassesForegroundService : Service() {
             GlassesShortcut.TELEPROMPTER -> if (app.teleprompter.state.value.live) app.teleprompter.stop() else app.teleprompter.startFromGlasses()
             // From the glasses this arrives as 0x01/0x44 (below); a ring press switches it the same way.
             GlassesShortcut.MEMO_MEMORY -> app.recordings.setAllDayEnabled(!app.settingsStore.settings.value.allDayEnabled)
-            GlassesShortcut.POMODORO -> scope.launch { app.pomodoro.startFromGlasses() }
+            GlassesShortcut.POMODORO -> scope.launch { app.pomodoro.start() }
             null -> Log.i("OpenMemoShortcut", "shortcut $id not handled by OpenMemo")
         }
     }

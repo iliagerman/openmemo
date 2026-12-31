@@ -219,6 +219,23 @@ object MemoProtocol {
     }
 
     /**
+     * Ends the running Pomodoro [session] (0x01 / 0x47): `{"sid","op":0,"work_s","rest_s","cycles","focus"}` with the
+     * session's own values, plus a NUL. The official app reads the status first and sends it from its Stop button;
+     * the glasses answer `0x49` with `state` 0, `reason` 2 (**HCI capture** on 1.0.4.127).
+     */
+    fun pomodoroStop(session: PomodoroStatus): DataPackage {
+        val json = JSONObject().apply {
+            put("sid", session.sessionId)
+            put("op", 0)
+            put("work_s", session.workSeconds)
+            put("rest_s", session.restSeconds)
+            put("cycles", session.cycles)
+            put("focus", if (session.focus) 1 else 0)
+        }
+        return DataPackage(SVC_SYSTEM, 0x47, listOf(TlvField.json(json.toString() + "\u0000")))
+    }
+
+    /**
      * Dynamic LVGL 1bpp glyph bitmap upload (0x01 / 0x11).
      * Allows native Hebrew (and any Unicode script!) rendering directly in glasses firmware.
      */
@@ -675,7 +692,7 @@ data class WeatherPayload(val place: String, val text: String, val temperature: 
  */
 data class PomodoroStatus(
     val sessionId: Long, val state: Int, val phase: Int, val remainingSeconds: Int,
-    val cycle: Int, val cycles: Int, val workSeconds: Int, val restSeconds: Int
+    val cycle: Int, val cycles: Int, val workSeconds: Int, val restSeconds: Int, val focus: Boolean = true
 ) {
     val running: Boolean get() = state == 1
 
@@ -684,7 +701,8 @@ data class PomodoroStatus(
             if (!json.has("state") || !json.has("remaining_s")) return null
             return PomodoroStatus(
                 json.optLong("sid"), json.optInt("state"), json.optInt("phase"), json.optInt("remaining_s"),
-                json.optInt("cycle"), json.optInt("cycles"), json.optInt("work_s"), json.optInt("rest_s")
+                json.optInt("cycle"), json.optInt("cycles"), json.optInt("work_s"), json.optInt("rest_s"),
+                json.optInt("focus", 1) == 1
             )
         }
     }

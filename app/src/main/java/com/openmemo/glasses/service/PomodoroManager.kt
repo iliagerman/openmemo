@@ -27,8 +27,9 @@ data class PomodoroState(val status: PomodoroStatus? = null, val receivedAtMs: L
 }
 
 /**
- * Starts the glasses' Pomodoro when it's picked on the glasses, as the official app does: read its status, and if
- * it isn't running, start it with the user's focus and rest lengths. The glasses then run it and report each change.
+ * Starts and ends the glasses' Pomodoro as the official app does. Picked on the glasses or started here, it reads the
+ * status and, if the timer isn't running, starts it with the user's lengths; the glasses then run it and report each
+ * change. Ending it reads the status too and stops the session it names.
  */
 class PomodoroManager(private val settingsStore: SettingsStore, private val transport: GlassesTransport) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -41,17 +42,27 @@ class PomodoroManager(private val settingsStore: SettingsStore, private val tran
         }
     }
 
-    suspend fun startFromGlasses() {
-        val current = transport.sendAckTracked(MemoProtocol.pomodoroStatusQuery(), waitAck = true, timeoutMs = 2000L)
-            ?.bodyFields?.firstOrNull { it.type == TlvType.JSON.code }
-            ?.let { runCatching { PomodoroStatus.fromJson(JSONObject(it.asUtf8().trimEnd('\u0000'))) }.getOrNull() }
-        current?.let { update(it) }
-        if (current?.running == true) return
+    suspend fun start() {
+        if (readStatus()?.running == true) return
         val s = settingsStore.settings.value
         transport.sendAckTracked(
             MemoProtocol.pomodoroStart(newSessionId(), s.pomodoroFocusMin * 60, s.pomodoroRestMin * 60, s.pomodoroCycles, s.pomodoroFocusMode),
             waitAck = false
         )
+    }
+
+    suspend fun stop() {
+        val current = readStatus() ?: _state.value.status
+        if (current?.running != true) return
+        transport.sendAckTracked(MemoProtocol.pomodoroStop(current), waitAck = false)
+    }
+
+    private suspend fun readStatus(): PomodoroStatus? {
+        val current = transport.sendAckTracked(MemoProtocol.pomodoroStatusQuery(), waitAck = true, timeoutMs = 2000L)
+            ?.bodyFields?.firstOrNull { it.type == TlvType.JSON.code }
+            ?.let { runCatching { PomodoroStatus.fromJson(JSONObject(it.asUtf8().trimEnd('\u0000'))) }.getOrNull() }
+        current?.let { update(it) }
+        return current
     }
 
     private fun update(status: PomodoroStatus) {

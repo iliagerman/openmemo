@@ -94,6 +94,14 @@ class NativeSettingsTests {
             """{"sid":443758366,"state":1,"phase":2,"remaining_s":300,"cycle":1,"cycles":1,"work_s":1500,"rest_s":300,"focus":1,"reason":8}"""
         ))!!
         assertTrue(running.running)
+        // Stop: 0x01/0x47 {"sid","op":0,"work_s","rest_s","cycles","focus"} with its NUL (HCI capture, 1.0.4.127).
+        val stop = MemoProtocol.pomodoroStop(running)
+        assertEquals(listOf(0x01, 0x47), listOf(stop.serviceId, stop.commandId))
+        val stopText = stop.bodyFields.single().asUtf8()
+        assertTrue(stopText.endsWith("\u0000"))
+        val stopJson = JSONObject(stopText.trimEnd('\u0000'))
+        assertEquals(listOf(443758366, 0, 1500, 300, 1, 1),
+            listOf("sid", "op", "work_s", "rest_s", "cycles", "focus").map { stopJson.getInt(it) })
         assertEquals(listOf(2, 300, 1), listOf(running.phase, running.remainingSeconds, running.cycle))
         assertFalse(PomodoroStatus.fromJson(JSONObject("""{"sid":0,"state":0,"phase":0,"remaining_s":0}"""))!!.running)
         assertNull(PomodoroStatus.fromJson(JSONObject("""{"bat":78}""")))
