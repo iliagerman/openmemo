@@ -30,6 +30,10 @@ fun TodoCardSettings(app: OpenMemoApp) {
     var granted by remember { mutableIntStateOf(0) }
     val hasPermission = remember(granted) { source.hasPermission() }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted++ }
+    // Marking done is switched on only once the task app's write permission is granted.
+    val askWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) app.settingsStore.update { it.copy(todoMarkDone = true) }
+    }
     var lists by remember { mutableStateOf<List<TaskList>>(emptyList()) }
     LaunchedEffect(hasPermission) { if (hasPermission) lists = source.lists() }
     LaunchedEffect(hasPermission, s.todoListKey) { app.todoSync.refresh() }
@@ -61,6 +65,17 @@ fun TodoCardSettings(app: OpenMemoApp) {
                 }
                 if (saved != null) {
                     RowDivider()
+                    SwitchRow(
+                        "Mark done in ${source.label}", s.todoMarkDone && source.hasWritePermission(),
+                        "Ticking a to-do off on the glasses completes it there, to sync. This is all OpenMemo writes."
+                    ) { on ->
+                        when {
+                            !on -> app.settingsStore.update { it.copy(todoMarkDone = false) }
+                            source.hasWritePermission() -> app.settingsStore.update { it.copy(todoMarkDone = true) }
+                            else -> source.writePermission?.let { askWrite.launch(it) }
+                        }
+                    }
+                    RowDivider()
                     SettingRow("Send to glasses now", todo.statusMessage, onClick = { scope.launch { app.todoSync.syncToGlasses() } })
                 }
             }
@@ -68,8 +83,9 @@ fun TodoCardSettings(app: OpenMemoApp) {
     }
     Text(
         "Give a task a due date to order the card: dated tasks come first, the soonest on top, and the glasses show " +
-            "the date under each. Tasks without a due date follow, oldest first. Ticking one off on the glasses takes it " +
-            "off the card; ${source.label} keeps it.",
+            "the date under each. Tasks without a due date follow, oldest first. Ticking one off on the glasses marks it " +
+            "done in ${source.label} if that's switched on (not repeating tasks); otherwise it comes back the next " +
+            "time the card loads.",
         color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
     )
 }

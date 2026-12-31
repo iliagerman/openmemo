@@ -8,8 +8,11 @@ import android.content.Context
  */
 data class TaskList(val sourceId: String, val key: String, val name: String)
 
-/** An open task. [dueMs] is null when it has no due date; [dueAllDay] is a due date without a time. */
-data class TaskItem(val id: Long, val title: String, val dueMs: Long?, val dueAllDay: Boolean)
+/**
+ * An open task. [dueMs] is null when it has no due date; [dueAllDay] is a due date without a time. A [recurring]
+ * task is a whole series, which OpenMemo never marks done.
+ */
+data class TaskItem(val id: Long, val title: String, val dueMs: Long?, val dueAllDay: Boolean, val recurring: Boolean = false)
 
 /**
  * A task app OpenMemo reads to-dos from. Android has no common task store, as it has for calendars, so each
@@ -21,15 +24,21 @@ interface TaskSource {
     val label: String
     /** The runtime permission reading its tasks needs, or null. */
     val permission: String?
+    /** The runtime permission marking a task done needs, or null. */
+    val writePermission: String?
 
     fun isInstalled(): Boolean
     fun hasPermission(): Boolean
+    fun hasWritePermission(): Boolean
 
     /** The task lists the user can choose from. */
     suspend fun lists(): List<TaskList>
 
     /** [list]'s open tasks, soonest due first, then those without a due date. */
     suspend fun openTasks(list: TaskList, limit: Int): List<TaskItem>
+
+    /** Marks [task] in [list] done, for the task app to sync; false if it couldn't. The only write OpenMemo makes. */
+    suspend fun complete(list: TaskList, task: TaskItem): Boolean
 }
 
 /** The task apps OpenMemo can read. */

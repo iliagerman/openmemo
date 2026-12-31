@@ -26,7 +26,7 @@ data class TodoSyncState(
 /**
  * Fills the glasses' To-Do card (9) with the open tasks of the list the user chose in a task app, and answers
  * the glasses opening the card. A to-do ticked off on the glasses is confirmed and leaves the card, as with the
- * official app; the task app is not changed.
+ * official app; if the user allows it, it is marked done in the task app too.
  */
 class TodoSyncManager(
     private val settingsStore: SettingsStore,
@@ -69,6 +69,17 @@ class TodoSyncManager(
         val left = _state.value.todos.filterNot { it.id == done.id }
         _state.value = _state.value.copy(todos = left)
         push(left, reply = false)
+        val cfg = settingsStore.settings.value
+        val source = sources.byId(cfg.todoSourceId) ?: return
+        if (!cfg.todoMarkDone || cfg.todoListKey.isEmpty()) return
+        val list = TaskList(source.id, cfg.todoListKey, cfg.todoListName)
+        status(
+            when {
+                done.recurring -> "A repeating task left the card; ${source.label} keeps the series"
+                source.complete(list, done) -> "Marked done in ${source.label}"
+                else -> "Couldn't mark it done in ${source.label}"
+            }
+        )
     }
 
     private suspend fun push(todos: List<TaskItem>, reply: Boolean): Boolean {

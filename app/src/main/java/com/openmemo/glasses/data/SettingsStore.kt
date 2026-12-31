@@ -167,6 +167,8 @@ data class AppSettings(
     val todoSourceId: String = "jtx",
     val todoListKey: String = "",
     val todoListName: String = "",
+    /** Ticking a to-do off on the glasses marks it done in the task app too: OpenMemo's only write there. */
+    val todoMarkDone: Boolean = false,
 
     // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
     // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
@@ -393,6 +395,7 @@ class SettingsStore(context: Context) {
             todoSourceId = prefs.getString("todo_source_v1", d.todoSourceId) ?: d.todoSourceId,
             todoListKey = prefs.getString("todo_list_key_v1", d.todoListKey) ?: d.todoListKey,
             todoListName = prefs.getString("todo_list_name_v1", d.todoListName) ?: d.todoListName,
+            todoMarkDone = prefs.getBoolean("todo_mark_done_v1", d.todoMarkDone),
             // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
             autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
@@ -496,6 +499,7 @@ class SettingsStore(context: Context) {
             putString("todo_source_v1", s.todoSourceId)
             putString("todo_list_key_v1", s.todoListKey)
             putString("todo_list_name_v1", s.todoListName)
+            putBoolean("todo_mark_done_v1", s.todoMarkDone)
             putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)
