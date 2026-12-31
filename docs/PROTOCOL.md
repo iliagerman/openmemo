@@ -73,6 +73,7 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x84` | Int8 0/1 | The Lyrics card's Dynamic Dashboard; sent only when the switch changes. No visible change seen on the glasses. Its Auto Fullscreen sends nothing **HCI capture** on 1.0.4.127 |
 | `0x44` / `0x45` | Int (glasses → phone) / Int8 | Memo Memory switched on the glasses / reply 0 = done |
 | `0x46` | String containing JSON + NUL | Start Pomodoro: `{"sid","work_s","rest_s","cycles","focus"}`; `sid` is any session id, lengths in seconds. `focus` 1 (the official app's Focus mode, on) gives the timer the screen with its tap, double-tap and hold controls; 0 runs it in the background, the glasses usable as normal and with no way to skip or end it from them. **HCI capture** on 1.0.4.127 (focus 1), **verified** on the glasses (both) |
+| `0x47` | String containing JSON + NUL | End Pomodoro: `{"sid","op":0,"work_s","rest_s","cycles","focus"}` with the running session's values, after reading its status (`0x48`). The glasses answer `0x49` with `state` 0, `reason` 2. Other `op` values weren't seen. **HCI capture** on 1.0.4.127 |
 | `0x48` | – / String containing JSON | Pomodoro status query; the reply has the same fields as `0x49` **verified** |
 | `0x49` | String containing JSON (glasses → phone) | Pomodoro changed: `sid`, `state` (1 running), `phase` (1 focus, 2 rest), `remaining_s`, `cycle`, `cycles`, `work_s`, `rest_s`, `focus`, `reason` **verified** |
 | `0x11` | JSON meta + Bytes per glyph | Upload 1-bpp font glyphs (how OpenMemo adds Hebrew) **verified** |
@@ -99,7 +100,8 @@ app opens its teleprompter (`0x04 / 0x01`); in its voice-follow mode a tap on th
 (pause) or `0x04 / 0x0B` [0] (resume), which it echoes back without fields, and a long press closes it (`0x01 / 0x1D`
 [5]). Memo Memory (18) sends no pick: the glasses ask `0x01 / 0x44` [1] and the official app answers `0x01 / 0x45`
 [1] (rejected) without Memo+, which the glasses show as "Please upgrade to Memo+ membership". Pomodoro (20) sends `0x01 / 0x34` [20]; the
-official app asks for the status (`0x01 / 0x48`) and then starts the timer with its own lengths (`0x01 / 0x46`). The
+official app asks for the status (`0x01 / 0x48`) and then starts the timer with its own lengths (`0x01 / 0x46`). Its
+Pomodoro page starts and ends a session the same way from the phone (`0x01 / 0x46`, `0x01 / 0x47`). The
 glasses run the timer themselves (tap pauses, double tap skips a phase, a 2 s hold ends it) and report each change in
 `0x01 / 0x49`.
 
