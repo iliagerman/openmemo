@@ -116,7 +116,7 @@ class AssistantController(
                 recordings.stopMeeting()
                 announceMeeting(started = false)
             }
-            // Music actions are carried out by a plugin (Spotify); without one the words go to the AI.
+            // Music actions are carried out by a plugin (Media); without one the words go to the AI.
             else -> if (Plugins.all.none { it.onVoiceCommand(command.canonical) }) ask(spoken, source = "glasses_voice")
         }
     }

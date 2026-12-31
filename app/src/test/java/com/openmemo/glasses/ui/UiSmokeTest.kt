@@ -298,7 +298,7 @@ class UiSmokeTest {
         launch()
         settle()
         open("More")
-        listOf("Notifications", "Maps", "News", "Spotify").forEach(::shows)
+        listOf("Notifications", "Maps", "News", "Media").forEach(::shows)
         // The bar's apps aren't repeated on More.
         assertEquals(1, compose.onAllNodesWithText("Prompter").fetchSemanticsNodes().size)
         snapshot("more")
@@ -373,7 +373,7 @@ class UiSmokeTest {
         launch()
         tapTab("More")
         compose.waitForIdle()
-        holdAndDrag(compose.onNodeWithContentDescription("Record"), centerOf(compose.onNodeWithText("Spotify")))
+        holdAndDrag(compose.onNodeWithContentDescription("Record"), centerOf(compose.onNodeWithText("Media")))
         assertEquals(listOf("DAY", "AI", "PROMPTER"), app.settingsStore.settings.value.barApps)
         shows("Record")
     }

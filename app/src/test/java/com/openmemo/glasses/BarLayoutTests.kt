@@ -4,12 +4,18 @@ import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.AppTab
 import com.openmemo.glasses.data.BarLayout
 import com.openmemo.glasses.data.withBar
+import com.openmemo.glasses.ui.barApp
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The bottom bar: Home, up to four apps, More; the rest live on More. */
 class BarLayoutTests {
     private val maps = BarLayout.pluginId("Maps")
+
+    @Test fun aRenamedPluginIsFoundByItsOldId() {
+        // Media was Spotify; a bar saved with Spotify on it keeps it there.
+        assertEquals("Media", barApp(BarLayout.pluginId("Spotify"))?.label)
+    }
 
     @Test fun startsWithTheFourPagesTheBarAlwaysHad() {
         assertEquals(listOf("DAY", "AI", "RECORD", "PROMPTER"), AppSettings().barApps)

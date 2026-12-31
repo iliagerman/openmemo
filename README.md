@@ -39,7 +39,7 @@ account. It adds features the official app doesn't have:
   - [My day and the memory AI](#my-day-and-the-memory-ai)
   - [Google account: Drive and Gmail](#google-account-drive-and-gmail)
   - [Teleprompter](#teleprompter)
-  - [Maps and Spotify](#maps-and-spotify)
+  - [Maps and Media](#maps-and-media)
   - [Glasses settings](#glasses-settings)
 - [Apps (plugins)](#apps-plugins)
 - [Build from source](#build-from-source)
@@ -78,7 +78,7 @@ account. It adds features the official app doesn't have:
 - **Meeting recording** from the glasses, **transcribed in Hebrew or English** on the phone (Whisper, offline)
   or in the cloud (OpenAI, ElevenLabs, your own server). Optional all-day recording is off by default.
 - **Maps.** Start directions in Google Maps and every turn appears on the glasses' native navigation screen.
-- **Spotify.** See the current song, control playback, and get a pop-up on the glasses for each new song.
+- **Media.** See what's playing in Spotify or any other app, control and seek it, and get a pop-up on the glasses for each new track.
 - **Glasses controls:**
   - the 3 shortcuts-panel slots
   - head-up wake and wear detection
@@ -105,7 +105,7 @@ tested on a Pixel 9a with Android 16.
 2. **Close the official MemoMind app** (force-stop it). The glasses accept only one app on their data channel.
 3. Open OpenMemo and allow **Bluetooth**, **Microphone**, **Calendar** and **Notifications**.
 4. On the **Home** screen, tap **Connect**. Next time it reconnects by itself.
-5. For notifications, Maps and Spotify, give OpenMemo **notification access**: Settings → Notifications in
+5. For notifications, Maps and Media, give OpenMemo **notification access**: Settings → Notifications in
    the app opens the system screen.
 6. After installing an update, **open the app once**. Android lets OpenMemo use the microphone in the
    background only after that.
@@ -119,7 +119,7 @@ tested on a Pixel 9a with Android 16.
 | **AI** | The agent at a glance (Who answers, speech to text, voice, commands, extended features; tap for Agent Settings), then the history of questions and answers |
 | **Record** | Meetings and all-day recording |
 | **Prompter** | Scripts for the teleprompter |
-| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Spotify, your plugins), and your web mini-apps. Hold an app to drag it onto the bar, or drag one up from the bar to put it back. **Settings → App layout** does the same with switches |
+| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Media, your plugins), and your web mini-apps. Hold an app to drag it onto the bar, or drag one up from the bar to put it back. **Settings → App layout** does the same with switches |
 | **Settings** | Glasses (pairing, temple button, wake word), System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
 
 ### Language
@@ -370,13 +370,15 @@ Prompter tab:
 
 The current line always sits in the glasses' fixed focus box.
 
-### Maps and Spotify
+### Maps and Media
 
 - **Maps:** start directions in Google Maps. Each turn shows on the glasses' navigation screen with
   distance, road and arrival time. Needs notification access. Closed the navigation screen on the glasses?
   Tap **Show on glasses** in More → Maps, or long-press the temple and say "show navigation".
-- **Spotify:** More → Spotify shows the song with ⏮ ⏯ ⏭. New songs pop up on the glasses (switchable),
-  and the voice commands and shortcuts panel control playback.
+- **Media:** More → Media follows whichever app is playing (Spotify, a podcast app, any player) with ⏮ ⏯ ⏭,
+  a position bar and skips of 10, 20 and 30 seconds back and forward (in apps that allow seeking). New tracks
+  pop up on the glasses (switchable), the voice commands and shortcuts panel control playback, and the menu
+  opens the playing app or any other media app.
 
 ### Glasses settings
 
@@ -410,12 +412,12 @@ them automatically.
 
 | Folder | In git | In which build |
 |---|---|---|
-| `plugins/<name>/` | yes | every build (Maps, News, Spotify) |
+| `plugins/<name>/` | yes | every build (Maps, News, Media) |
 | `local-plugins/<name>/` | no, git-ignored | every build on your machine, when the folder exists |
 
 A plugin is a folder with `plugin.properties` (`class=...`) and a Kotlin `object` implementing
 `OpenMemoPlugin`: a title, an icon, a Compose screen, and optional hooks for app start, notifications and
-voice. Full guide and template: **[docs/PLUGINS.md](docs/PLUGINS.md)**. The Spotify and News plugins are
+voice. Full guide and template: **[docs/PLUGINS.md](docs/PLUGINS.md)**. The Media and News plugins are
 small examples to copy.
 
 **Web mini-apps** don't need a build: open **More → My web apps** and paste HTML/JS. The page can call

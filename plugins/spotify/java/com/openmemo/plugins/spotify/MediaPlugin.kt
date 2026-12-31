@@ -1,0 +1,184 @@
+package com.openmemo.plugins.spotify
+
+import android.os.SystemClock
+import android.service.notification.StatusBarNotification
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.ai.VoiceCommand
+import com.openmemo.glasses.plugins.OpenMemoPlugin
+import com.openmemo.glasses.ui.GroupCard
+import com.openmemo.glasses.ui.SectionLabel
+import com.openmemo.glasses.ui.SwitchRow
+import com.openmemo.glasses.ui.TextMuted
+import com.openmemo.glasses.ui.TextPrimary
+import kotlinx.coroutines.delay
+
+/**
+ * Media: whatever is playing on the phone (Spotify or any other app) with controls and seeking, and each new
+ * track popped up on the glasses. The glasses shortcuts panel (Play/pause, Next, Previous) works through the
+ * phone's media keys. The glasses' dashboard card for it is called Lyrics.
+ */
+object MediaPlugin : OpenMemoPlugin {
+    override val title = "Media"
+    // Was Spotify: the id keeps it where the user put it in the bar.
+    override val id = "Spotify"
+    override val subtitle = "Now playing on the glasses, playback controls for any app"
+    override val icon = Icons.Default.LibraryMusic
+
+    lateinit var watcher: MediaWatcher
+        private set
+
+    override fun start(app: OpenMemoApp) {
+        watcher = MediaWatcher(app, app.transport)
+        watcher.attach()
+    }
+
+    /** Any notification means notification access is granted, so media sessions can be read. */
+    override fun onNotificationPosted(sbn: StatusBarNotification): Boolean {
+        watcher.attach()
+        return false
+    }
+
+    /** Long-press the temple and say "next song", "previous song", "pause" or "play" (also in Hebrew). */
+    override fun onVoiceCommand(text: String): Boolean {
+        // The app has already decided what was meant and sends the fixed phrase. Raw sentences are not
+        // matched here, so they can't override the command model.
+        val command = when (text) {
+            VoiceCommand.NEXT_SONG.canonical -> MediaCommand.NEXT
+            VoiceCommand.PREVIOUS_SONG.canonical -> MediaCommand.PREVIOUS
+            VoiceCommand.PAUSE_MUSIC.canonical -> MediaCommand.PAUSE
+            VoiceCommand.PLAY_MUSIC.canonical -> MediaCommand.PLAY
+            else -> return false
+        }
+        watcher.run(command)
+        return true
+    }
+
+    @Composable
+    override fun Screen(app: OpenMemoApp) {
+        val now by watcher.nowPlaying.collectAsState()
+        val access by watcher.hasAccess.collectAsState()
+        val show by watcher.showOnGlasses.collectAsState()
+        LaunchedEffect(Unit) { watcher.attach() }
+        Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!access) {
+                Text("Give OpenMemo notification access (Settings → Notifications) to see what's playing.", color = TextMuted, fontSize = 13.sp)
+            }
+            GroupCard { Player(now) }
+            GroupCard {
+                SwitchRow("Show new tracks on glasses", show) { watcher.setShowOnGlasses(it) }
+            }
+            OpenApp(now)
+            Text(
+                "On the glasses: long-press the temple and say \"next song\", \"previous song\", \"pause\" or \"play\" " +
+                    "(\"שיר הבא\", \"שיר קודם\", \"עצור\", \"נגן\"). Or put Play / pause, Next and Previous on the " +
+                    "shortcuts panel (Settings → Glasses).",
+                color = TextMuted, fontSize = 12.sp
+            )
+        }
+    }
+
+    @Composable
+    private fun Player(n: NowPlaying?) {
+        if (n != null) Text(n.appName, color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+        Text(n?.title ?: "Nothing playing", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = if (n == null) 14.dp else 2.dp))
+        Text(listOfNotNull(n?.artist, n?.album).filter { it.isNotBlank() }.joinToString(" · "), color = TextMuted, fontSize = 13.sp)
+        if (n != null && n.durationMs > 0) Position(n)
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { watcher.previous() }, enabled = n != null) { Icon(Icons.Default.SkipPrevious, "Previous") }
+            FilledIconButton(onClick = { watcher.playPause() }, enabled = n != null) {
+                Icon(if (n?.playing == true) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause")
+            }
+            IconButton(onClick = { watcher.next() }, enabled = n != null) { Icon(Icons.Default.SkipNext, "Next") }
+        }
+        // Back 30 20 10, forward 10 20 30: the player's seek, so only for apps that allow it.
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            val seek = n?.canSeek == true
+            (MediaMath.SKIPS.reversed().map { -it } + MediaMath.SKIPS).forEach { s ->
+                TextButton(onClick = { watcher.seekBy(s * 1000L) }, enabled = seek) {
+                    Text(if (s < 0) "−${-s}" else "+$s", fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    /** A bar that follows playback and seeks where it's let go. */
+    @Composable
+    private fun Position(n: NowPlaying) {
+        var clock by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+        LaunchedEffect(n.playing) {
+            while (n.playing) { clock = SystemClock.elapsedRealtime(); delay(500) }
+        }
+        var dragging by remember { mutableStateOf(false) }
+        var dragTo by remember { mutableFloatStateOf(0f) }
+        val at = if (dragging) dragTo.toLong() else n.positionAt(clock)
+        Slider(
+            value = at.toFloat().coerceIn(0f, n.durationMs.toFloat()),
+            onValueChange = { dragging = true; dragTo = it },
+            onValueChangeFinished = { watcher.seekTo(dragTo.toLong()); dragging = false },
+            valueRange = 0f..n.durationMs.toFloat(),
+            enabled = n.canSeek,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(MediaMath.time(at), color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(MediaMath.time(n.durationMs), color = TextMuted, fontSize = 11.sp)
+        }
+    }
+
+    /** Opens the playing app, or any installed media app from the menu. */
+    @Composable
+    private fun OpenApp(n: NowPlaying?) {
+        var choosing by remember { mutableStateOf(false) }
+        val apps = remember { watcher.mediaApps() }
+        SectionLabel("Open an app")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (n != null) OutlinedButton(onClick = { watcher.open() }) { Text("Open ${n.appName}") }
+            Box {
+                TextButton(onClick = { choosing = true }, enabled = apps.isNotEmpty()) {
+                    Text(if (n == null) "Media apps" else "Others")
+                    Icon(Icons.Default.ArrowDropDown, null)
+                }
+                DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                    apps.forEach { a -> DropdownMenuItem(text = { Text(a.name) }, onClick = { watcher.open(a.packageName); choosing = false }) }
+                }
+            }
+        }
+    }
+}

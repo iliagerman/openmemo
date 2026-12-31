@@ -12,7 +12,7 @@ build and generates the plugin list (`Plugins.all`). There is nothing to registe
 
 ```
 plugins/spotify/
-  plugin.properties        class=com.openmemo.plugins.spotify.SpotifyPlugin   (required)
+  plugin.properties        class=com.openmemo.plugins.spotify.MediaPlugin     (required)
   java/...                 Kotlin/Java sources (required)
   res/...                  resources (optional)
   AndroidManifest.xml      services / permissions to merge into the app (optional)
@@ -44,7 +44,7 @@ to keep phone notifications off the glasses, `GlassesDisplayOwner.muteNotificati
 `onVoiceCommand(text)` gets what the user said after a glasses long-press, when it isn't one of the
 built-in actions (meeting recording, music). Return `true` to handle it; `false` lets it go on to the AI
 service. Built-in music actions reach plugins as fixed phrases: `next song`, `previous song`,
-`pause music`, `play music` (that's how the Spotify plugin is driven), so wording and language are
+`pause music`, `play music` (that's how the Media plugin is driven), so wording and language are
 already resolved.
 
 ## Build
@@ -57,5 +57,5 @@ already resolved.
 
 - **maps**: reads Google Maps' navigation notification and drives the glasses' native navigation screen.
 - **news**: fetches RSS feeds and fills the dashboard's news card (`0x02/0x08`, card type 6).
-- **spotify**: follows Spotify's media session; phone controls, voice commands, and each new song pops up on the glasses.
+- **spotify** (the Media page): follows whichever app is playing; phone controls and seeking, voice commands, and each new track pops up on the glasses. The folder keeps its old name.
 - **guitar** (local only): mirrors the Smart Guitar web app's chords and lyrics to the glasses.
