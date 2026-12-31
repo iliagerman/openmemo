@@ -30,8 +30,8 @@ import org.json.JSONObject
 
 /**
  * OpenMemo's own podcast player. It streams an episode and shows up as a media session like any other
- * player, so the Media page, the glasses' Play/Pause, Previous and Next shortcuts and the lock screen all
- * control it. Previous and Next skip back and forward 30 seconds; nobody wants the next episode mid-way.
+ * player, with a media notification, so the Media page, the glasses' Play/Pause, Previous and Next shortcuts,
+ * the notification shade and the lock screen all control it. Previous and Next skip back and forward 30 seconds; nobody wants the next episode mid-way.
  * Remembers how far each episode got, keyed by its audio address.
  */
 class PodcastPlayer(private val context: Context) {
@@ -76,6 +76,9 @@ class PodcastPlayer(private val context: Context) {
             override fun onRewind() = seekBy(-SKIP_MS)
         })
     }
+
+    private val notifier = MediaNotifier(context, session, NOTIFICATION_ID,
+        onBack = { seekBy(-SKIP_MS) }, onPlayPause = { if (_playing.value) pause() else resume() }, onForward = { seekBy(SKIP_MS) })
 
     /** Plays [item] from where it was left, or carries on if it's already loaded. */
     fun play(item: NewsItem) {
@@ -199,6 +202,7 @@ class PodcastPlayer(private val context: Context) {
         prepared = false
         _episode.value = null
         session.isActive = false
+        notifier.hide()
     }
 
     private fun save() {
@@ -225,6 +229,7 @@ class PodcastPlayer(private val context: Context) {
     }.getOrDefault(emptyMap())
 
     private fun publish(state: Int) {
+        _episode.value?.let { notifier.show(it.title, it.source, playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) }
         val position = player?.takeIf { prepared }?.currentPosition?.toLong() ?: 0
         session.setPlaybackState(
             PlaybackState.Builder()
@@ -270,6 +275,7 @@ class PodcastPlayer(private val context: Context) {
     companion object {
         val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
         const val SKIP_MS = 30_000L
+        private const val NOTIFICATION_ID = 7301
         private const val TAG = "OpenMemoPodcast"
     }
 }
