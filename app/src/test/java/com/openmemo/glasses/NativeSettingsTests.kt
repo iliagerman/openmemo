@@ -75,7 +75,26 @@ class NativeSettingsTests {
 
     @Test fun glassesOnlyShortcuts_areOfferedButNotForTheRing() {
         assertEquals("Sound toggle", GlassesShortcut.slotLabel(10))
-        assertEquals(listOf(14, 15), GlassesShortcut.entries.filter { !it.phoneActs }.map { it.id })
+        assertEquals(listOf(14, 15, 20), GlassesShortcut.entries.filter { !it.phoneActs }.map { it.id })
+    }
+
+    @Test fun pomodoro_startsAndReadsAsTheOfficialApp() {
+        // 0x01/0x46 {"sid","work_s","rest_s","cycles","focus"} with its NUL; 0x01/0x48 has no fields (HCI capture, 1.0.4.127).
+        val start = MemoProtocol.pomodoroStart(443758366, 1500, 300, 1)
+        assertEquals(listOf(0x01, 0x46), listOf(start.serviceId, start.commandId))
+        val text = start.bodyFields.single().asUtf8()
+        assertTrue(text.endsWith("\u0000"))
+        val json = JSONObject(text.trimEnd('\u0000'))
+        assertEquals(listOf(443758366, 1500, 300, 1, 1), listOf("sid", "work_s", "rest_s", "cycles", "focus").map { json.getInt(it) })
+        assertTrue(MemoProtocol.pomodoroStatusQuery().bodyFields.isEmpty())
+
+        val running = PomodoroStatus.fromJson(JSONObject(
+            """{"sid":443758366,"state":1,"phase":2,"remaining_s":300,"cycle":1,"cycles":1,"work_s":1500,"rest_s":300,"focus":1,"reason":8}"""
+        ))!!
+        assertTrue(running.running)
+        assertEquals(listOf(2, 300, 1), listOf(running.phase, running.remainingSeconds, running.cycle))
+        assertFalse(PomodoroStatus.fromJson(JSONObject("""{"sid":0,"state":0,"phase":0,"remaining_s":0}"""))!!.running)
+        assertNull(PomodoroStatus.fromJson(JSONObject("""{"bat":78}""")))
     }
 
     @Test fun headSensitivityTravelsAsTheGlassesCountIt_andReadsBack() {

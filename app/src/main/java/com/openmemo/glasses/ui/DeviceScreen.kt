@@ -69,6 +69,7 @@ fun DeviceScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
                 // Quick Launch starts over with each connection (its slots are read from the glasses). The others
                 // stay put: rebuilding them would cancel a change still on its way.
                 key(link.state, link.deviceAddress) { QuickMenuSettings(app, link) }
+                PomodoroSettings(app)
                 StatusAreaSettings(app)
                 WeatherSettings(app)
                 DashboardSettings(app, connected, settings.dashboardDraft)

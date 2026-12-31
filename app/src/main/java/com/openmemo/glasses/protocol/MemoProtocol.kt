@@ -191,23 +191,25 @@ object MemoProtocol {
 
     fun toggleHardwareLongRecording() = DataPackage(SVC_SYSTEM, 0x88, emptyList())
 
-    /** Pomodoro timer command (0x01 / 0x48). */
-    fun pomodoroStart(sessionId: Int, workSeconds: Int, restSeconds: Int): DataPackage {
+    /**
+     * Pomodoro (HCI capture of the official app on 1.0.4.127): `0x01 / 0x48` with no fields reads the timer's status
+     * (JSON as in [PomodoroStatus]); `0x01 / 0x46` starts it; the glasses then run it themselves and report each
+     * change as `0x01 / 0x49`. The official app sends both when Pomodoro is picked on the glasses, and reads the status
+     * on every connect.
+     */
+    fun pomodoroStatusQuery() = DataPackage(SVC_SYSTEM, 0x48, emptyList())
+
+    /** Starts the glasses' Pomodoro: [cycles] of [workSeconds] focus and [restSeconds] rest, as session [sessionId]. */
+    fun pomodoroStart(sessionId: Int, workSeconds: Int, restSeconds: Int, cycles: Int): DataPackage {
         val json = JSONObject().apply {
-            put("op", "start")
             put("sid", sessionId)
             put("work_s", workSeconds)
             put("rest_s", restSeconds)
+            put("cycles", cycles)
+            // The official app always sent 1; what 0 does is unknown.
+            put("focus", 1)
         }
-        return DataPackage(SVC_SYSTEM, 0x48, listOf(TlvField.json(json.toString())))
-    }
-
-    fun pomodoroStop(sessionId: Int): DataPackage {
-        val json = JSONObject().apply {
-            put("op", "end")
-            put("sid", sessionId)
-        }
-        return DataPackage(SVC_SYSTEM, 0x48, listOf(TlvField.json(json.toString())))
+        return DataPackage(SVC_SYSTEM, 0x46, listOf(TlvField.json(json.toString() + "\u0000")))
     }
 
     /**
@@ -643,6 +645,27 @@ data class GlyphUploadEntry(
 /** One open to-do for the glasses' To-Do card: [due] is the text they print under it, empty when it has no date. */
 /** The weather for [MemoProtocol.pushWeather]: whole degrees in the unit the user picked. */
 data class WeatherPayload(val place: String, val text: String, val temperature: Int, val icon: Int, val low: Int, val high: Int)
+
+/**
+ * The glasses' Pomodoro as they report it (0x01/0x48 reply, 0x01/0x49 event): [state] 1 running, 0 idle; [phase]
+ * 1 focus, 2 rest; [cycle] of [cycles].
+ */
+data class PomodoroStatus(
+    val sessionId: Long, val state: Int, val phase: Int, val remainingSeconds: Int,
+    val cycle: Int, val cycles: Int, val workSeconds: Int, val restSeconds: Int
+) {
+    val running: Boolean get() = state == 1
+
+    companion object {
+        fun fromJson(json: JSONObject): PomodoroStatus? {
+            if (!json.has("state") || !json.has("remaining_s")) return null
+            return PomodoroStatus(
+                json.optLong("sid"), json.optInt("state"), json.optInt("phase"), json.optInt("remaining_s"),
+                json.optInt("cycle"), json.optInt("cycles"), json.optInt("work_s"), json.optInt("rest_s")
+            )
+        }
+    }
+}
 
 data class TodoPayload(
     val id: Int,

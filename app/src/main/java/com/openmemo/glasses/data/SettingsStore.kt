@@ -36,7 +36,10 @@ enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolea
     SHUT_DOWN(14, "Shut down", phoneActs = false),
     RESTART(15, "Restart", phoneActs = false),
     // The glasses ask with 0x01/0x44, not a pick; OpenMemo answers with its all-day recording.
-    MEMO_MEMORY(18, "Memo Memory");
+    MEMO_MEMORY(18, "Memo Memory"),
+    // Starts the glasses' own Pomodoro timer with OpenMemo's focus and rest lengths. Picked on the glasses, which
+    // open its screen; whether a start sent without that (a ring press) shows anything is untested.
+    POMODORO(20, "Pomodoro", phoneActs = false);
 
     companion object {
         fun byId(id: Int) = entries.firstOrNull { it.id == id }
@@ -47,7 +50,6 @@ enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolea
          */
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
             3 -> "Translator"
-            20 -> "Pomodoro"
             else -> "Glasses action $id"
         }
     }
@@ -209,6 +211,11 @@ data class AppSettings(
     val teleCharsPerLine: Int = 28,
     val teleWpm: Int = 130,
     val teleVolumeKeyTurn: Boolean = true,
+
+    // Pomodoro on the glasses (the official app's defaults)
+    val pomodoroFocusMin: Int = 25,
+    val pomodoroRestMin: Int = 5,
+    val pomodoroCycles: Int = 1,
 
     // Voice AI (Custom User Server)
     /** Speech language: an [AppLanguage.speechTag] or [MIXED_SPEECH]. */
@@ -442,6 +449,9 @@ class SettingsStore(context: Context) {
             teleCharsPerLine = prefs.getInt("tele_chars_line", d.teleCharsPerLine),
             teleWpm = prefs.getInt("tele_wpm", d.teleWpm),
             teleVolumeKeyTurn = prefs.getBoolean("tele_vol_turn", d.teleVolumeKeyTurn),
+            pomodoroFocusMin = prefs.getInt("pomodoro_focus_min", d.pomodoroFocusMin),
+            pomodoroRestMin = prefs.getInt("pomodoro_rest_min", d.pomodoroRestMin),
+            pomodoroCycles = prefs.getInt("pomodoro_cycles", d.pomodoroCycles),
             aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
@@ -550,6 +560,9 @@ class SettingsStore(context: Context) {
             putInt("tele_chars_line", s.teleCharsPerLine)
             putInt("tele_wpm", s.teleWpm)
             putBoolean("tele_vol_turn", s.teleVolumeKeyTurn)
+            putInt("pomodoro_focus_min", s.pomodoroFocusMin)
+            putInt("pomodoro_rest_min", s.pomodoroRestMin)
+            putInt("pomodoro_cycles", s.pomodoroCycles)
             putString("ai_lang", s.aiLanguage)
             putString("stt_provider", s.speechProvider.name)
             putString("stt_custom_url", s.speechCustomUrl)

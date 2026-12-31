@@ -15,6 +15,7 @@ import com.openmemo.glasses.protocol.DataPackage
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
 import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.protocol.PacketStreamAssembler
+import com.openmemo.glasses.protocol.PomodoroStatus
 import com.openmemo.glasses.protocol.TlvCodec
 import com.openmemo.glasses.protocol.TlvField
 import com.openmemo.glasses.protocol.TlvType
@@ -93,6 +94,8 @@ sealed class GlassesEvent {
      */
     data class CardItemDone(val card: Int, val kind: Int, val itemId: Int, val json: String) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
+    /** 0x01/0x49 or the 0x01/0x48 reply: the Pomodoro the glasses are running, or that it stopped. */
+    data class PomodoroUpdate(val status: PomodoroStatus) : GlassesEvent()
     /** 0x04/0x0A (paused) or 0x04/0x0B (resumed) [Int8 0]: a tap on the glasses in the teleprompter (HCI capture). */
     data class TeleprompterPaused(val paused: Boolean) : GlassesEvent()
     /** 0x01/0x3C: the glasses' long recording ("Memo Memory") is actually running or not. */
@@ -652,6 +655,11 @@ class GlassesTransport(
                     0x2D -> _events.tryEmit(GlassesEvent.WearState((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
                     0x3C -> _events.tryEmit(GlassesEvent.LongRecordingStatus((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
                     0x44 -> _events.tryEmit(GlassesEvent.MemoMemoryRequest((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
+                    // The Pomodoro's status: a change the glasses report (0x49), or the reply to a query (0x48).
+                    0x48, 0x49 -> pkg.bodyFields.firstOrNull { it.type == TlvType.JSON.code }
+                        ?.let { runCatching { org.json.JSONObject(it.asUtf8().trimEnd('\u0000')) }.getOrNull() }
+                        ?.let { PomodoroStatus.fromJson(it) }
+                        ?.let { _events.tryEmit(GlassesEvent.PomodoroUpdate(it)) }
                     // Shortcut picked on the glasses shortcuts panel (0x01 / 0x34, id = GlassesShortcut)
                     0x34 -> {
                         val id = pkg.bodyFields.firstOrNull()?.asUint8() ?: 0

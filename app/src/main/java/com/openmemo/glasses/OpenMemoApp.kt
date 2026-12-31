@@ -34,6 +34,7 @@ class OpenMemoApp : Application() {
         private set
     lateinit var todoSync: com.openmemo.glasses.service.TodoSyncManager
     lateinit var weatherSync: com.openmemo.glasses.service.WeatherSyncManager
+    lateinit var pomodoro: com.openmemo.glasses.service.PomodoroManager
         private set
     lateinit var screenshotManager: GlassesScreenshotManager
         private set
@@ -78,6 +79,7 @@ class OpenMemoApp : Application() {
             settingsStore, transport, com.openmemo.glasses.tasks.TaskSources(this)
         )
         weatherSync = com.openmemo.glasses.service.WeatherSyncManager(this, settingsStore, transport)
+        pomodoro = com.openmemo.glasses.service.PomodoroManager(settingsStore, transport)
         screenshotManager = GlassesScreenshotManager(this, transport)
         secretStore = SecretStore(this)
         voiceAi = VoiceAiEngine(this, settingsStore, transport, secretStore)
