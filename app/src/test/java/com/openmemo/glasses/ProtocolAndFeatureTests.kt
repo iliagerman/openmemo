@@ -3,6 +3,7 @@ package com.openmemo.glasses.protocol
 import com.openmemo.glasses.ai.TeleprompterVoiceFollower
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,13 @@ class ProtocolAndFeatureTests {
         // Turned off, the official app then empties the Notifications menu: 0x01/0x92, no fields.
         val clear = MemoProtocol.clearNotificationsMenu()
         assertEquals(listOf(0x01, 0x92, 0), listOf(clear.serviceId, clear.commandId, clear.bodyFields.size))
+        // A style change shows a sample: 0x05/0x01 [style, {"id":0,"type":1,"a":"Preview Title",...}].
+        val preview = MemoProtocol.previewNotification(MemoProtocol.NOTIFY_ICON, timestampSeconds = 1798711987L)
+        assertEquals(listOf(0x05, 0x01, 3), listOf(preview.serviceId, preview.commandId, preview.bodyFields.first().asUint8()))
+        val sample = org.json.JSONObject(preview.bodyFields.last().asUtf8())
+        assertEquals(listOf(0, 1, "Preview Title", "Preview Content", 1798711987L),
+            listOf(sample.getInt("id"), sample.getInt("type"), sample.getString("a"), sample.getString("c"), sample.getLong("ts")))
+        assertFalse(sample.has("ti") || sample.has("pkg_name"))
     }
 
     @Test

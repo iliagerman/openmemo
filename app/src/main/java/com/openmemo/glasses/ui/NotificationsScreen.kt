@@ -175,6 +175,8 @@ fun NotificationsScreen(app: OpenMemoApp) {
                 label = { if (it) "Icon while the screen is off" else "Full text" }
             ) { v ->
                 app.settingsStore.update { it.copy(notifIconStyle = v) }
+                // A sample in the new style, as the official app shows one.
+                apply.send(MemoProtocol.previewNotification(if (v) MemoProtocol.NOTIFY_ICON else MemoProtocol.NOTIFY_FULL_TEXT))
             }
             SettingToggle("Don't pop up while the phone is in use (still saved on the glasses)", settings.notifQuietWhilePhoneInUse) { v ->
                 app.settingsStore.update { it.copy(notifQuietWhilePhoneInUse = v) }

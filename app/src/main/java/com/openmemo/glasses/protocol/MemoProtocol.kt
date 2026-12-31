@@ -531,6 +531,16 @@ object MemoProtocol {
         )
     }
 
+    /**
+     * A sample notification in [action]'s style, as the official app sends when its style changes: `type` 1, id 0,
+     * "Preview Title" / "Preview Content", no title or package (**HCI capture** on 1.0.4.127).
+     */
+    fun previewNotification(action: Int, timestampSeconds: Long = System.currentTimeMillis() / 1000L): DataPackage {
+        val json = JSONObject().put("id", 0).put("type", 1).put("a", "Preview Title").put("ts", timestampSeconds)
+            .put("c", "Preview Content")
+        return DataPackage(SVC_NOTIFICATION, 0x01, listOf(TlvField.int8(action), TlvField.json(json.toString())))
+    }
+
     /** Clear all floating/dashboard notifications on glasses (0x02 / 0x08: INT8(2) + JSON "[]"). */
     fun clearAllNotifications() = DataPackage(
         SVC_DASHBOARD,
