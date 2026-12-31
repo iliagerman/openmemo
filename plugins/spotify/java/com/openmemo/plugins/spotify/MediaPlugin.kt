@@ -52,6 +52,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Forward5
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Replay30
+import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import com.openmemo.glasses.media.Article
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,7 +131,7 @@ object MediaPlugin : OpenMemoPlugin {
             if (!access) {
                 Text("Give OpenMemo notification access (Settings → Notifications) to see what's playing.", color = TextMuted, fontSize = 13.sp)
             }
-            GroupCard { Player(now) }
+            GroupCard { Player(app, now) }
             GroupCard {
                 SwitchRow("Show new tracks on glasses", show) { watcher.setShowOnGlasses(it) }
             }
@@ -143,15 +149,22 @@ object MediaPlugin : OpenMemoPlugin {
     }
 
     @Composable
-    private fun Player(n: NowPlaying?) {
+    private fun Player(app: OpenMemoApp, n: NowPlaying?) {
         if (n != null) Text(n.appName, color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
         Text(n?.title ?: "Nothing playing", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = if (n == null) 14.dp else 2.dp))
         Text(listOfNotNull(n?.artist, n?.album).filter { it.isNotBlank() }.joinToString(" · "), color = TextMuted, fontSize = 13.sp)
         if (n != null && n.durationMs > 0) Position(n)
-        // Only for the podcast player: read aloud is OpenMemo's too, but has no speed or timer here.
+        // Both of OpenMemo's players have its name: the title says which. Only podcasts have speed and a timer here.
         val episode by podcasts.episode.collectAsState()
-        if (n != null && n.packageName == LocalContext.current.packageName && n.title == episode?.title) PodcastExtras()
+        val article by app.articleReader.article.collectAsState()
+        val ours = n != null && n.packageName == LocalContext.current.packageName
+        val kind = when {
+            ours && n?.title == episode?.title -> MediaMath.Kind.PODCAST
+            ours && n?.title == article?.title -> MediaMath.Kind.READ_ALOUD
+            else -> MediaMath.Kind.OTHER
+        }
+        if (kind == MediaMath.Kind.PODCAST) PodcastExtras()
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { watcher.previous() }, enabled = n != null) { Icon(Icons.Default.SkipPrevious, "Previous") }
             FilledIconButton(onClick = { watcher.playPause() }, enabled = n != null) {
@@ -159,15 +172,29 @@ object MediaPlugin : OpenMemoPlugin {
             }
             IconButton(onClick = { watcher.next() }, enabled = n != null) { Icon(Icons.Default.SkipNext, "Next") }
         }
-        // Back 30 20 10, forward 10 20 30: the player's seek, so only for apps that allow it.
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            val seek = n?.canSeek == true
-            (MediaMath.SKIPS.reversed().map { -it } + MediaMath.SKIPS).forEach { s ->
-                TextButton(onClick = { watcher.seekBy(s * 1000L) }, enabled = seek) {
-                    Text(if (s < 0) "−${-s}" else "+$s", fontSize = 13.sp)
+        // Back 30 10 5, forward 5 10 30: the player's seek, so only for apps that allow it (not read aloud).
+        if (kind != MediaMath.Kind.READ_ALOUD) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                val seek = n?.canSeek == true
+                (MediaMath.SKIPS.reversed().map { -it } + MediaMath.SKIPS).forEach { s ->
+                    IconButton(onClick = { watcher.seekBy(s * 1000L) }, enabled = seek) {
+                        Icon(skipIcon(s), if (s < 0) "Back ${-s} seconds" else "Forward $s seconds")
+                    }
                 }
             }
         }
+        if (n != null) {
+            Text(MediaMath.buttonsHint(kind, n.appName), color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        }
+    }
+
+    private fun skipIcon(s: Int) = when (s) {
+        -5 -> Icons.Default.Replay5
+        -10 -> Icons.Default.Replay10
+        -30 -> Icons.Default.Replay30
+        5 -> Icons.Default.Forward5
+        10 -> Icons.Default.Forward10
+        else -> Icons.Default.Forward30
     }
 
     /** The item last opened on the glasses' News card: play it if it's an episode, else read it aloud. */

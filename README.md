@@ -376,7 +376,7 @@ The current line always sits in the glasses' fixed focus box.
   distance, road and arrival time. Needs notification access. Closed the navigation screen on the glasses?
   Tap **Show on glasses** in More → Maps, or long-press the temple and say "show navigation".
 - **Media:** More → Media follows whichever app is playing (Spotify, a podcast app, any player) with ⏮ ⏯ ⏭,
-  a position bar and skips of 10, 20 and 30 seconds back and forward (in apps that allow seeking). New tracks
+  a position bar and skips of 5, 10 and 30 seconds back and forward (in apps that allow seeking). New tracks
   pop up on the glasses (switchable), the voice commands and shortcuts panel control playback, and the menu
   opens the playing app or any other media app.
 

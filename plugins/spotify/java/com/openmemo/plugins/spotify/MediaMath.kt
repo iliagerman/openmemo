@@ -32,6 +32,18 @@ object MediaMath {
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 
-    /** The skips on the Media page, in seconds. */
-    val SKIPS = listOf(10, 20, 30)
+    /** The skips on the Media page, in seconds: the ones Material has circled icons for. */
+    val SKIPS = listOf(5, 10, 30)
+
+    /** What's on the player card: Previous and Next mean something different for each. */
+    enum class Kind { PODCAST, READ_ALOUD, OTHER }
+
+    /** One line under the player card saying what Previous and Next do here, on the phone and on the glasses. */
+    fun buttonsHint(kind: Kind, appName: String): String = when (kind) {
+        Kind.PODCAST -> "⏮ ⏭ go to the older or newer episode; the circled buttons skip within it. " +
+            "The glasses' Previous and Next skip 30 seconds."
+        Kind.READ_ALOUD -> "Read aloud is text, so there's no position bar: ⏮ ⏭, and the glasses' Previous and Next, " +
+            "go back or on a paragraph."
+        Kind.OTHER -> "⏮ ⏭, and the glasses' Previous and Next, change the track in $appName."
+    }
 }

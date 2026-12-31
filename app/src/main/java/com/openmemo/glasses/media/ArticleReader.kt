@@ -166,7 +166,7 @@ class ArticleReader(private val context: Context) {
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
             .build())
-        notifier.show(a.title, "Read aloud · ${a.source}", playing, listOf(
+        notifier.show(a.title, "Read aloud by paragraph · ${a.source}", playing, listOf(
             MediaNotifier.Button(BACK, android.R.drawable.ic_media_previous, "Previous paragraph"),
             MediaNotifier.playPause(playing),
             MediaNotifier.Button(FORWARD, android.R.drawable.ic_media_next, "Next paragraph")

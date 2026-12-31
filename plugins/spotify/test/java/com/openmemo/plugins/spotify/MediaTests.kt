@@ -84,4 +84,16 @@ class MediaTests {
         assertEquals(0L, Episodes.unplayed(Progress(3_600_000, 3_600_000, played = true)).positionMs)
         assertEquals(Progress(0, 754_000, played = true), Episodes.markedPlayed(null, 754))
     }
+
+    @Test
+    fun theSkipsAreTheOnesMaterialHasIconsFor() {
+        assertEquals(listOf(5, 10, 30), MediaMath.SKIPS)
+    }
+
+    @Test
+    fun theCardSaysWhatPreviousAndNextDo() {
+        assert(MediaMath.buttonsHint(MediaMath.Kind.PODCAST, "OpenMemo").contains("episode"))
+        assert(MediaMath.buttonsHint(MediaMath.Kind.READ_ALOUD, "OpenMemo").contains("paragraph"))
+        assert(MediaMath.buttonsHint(MediaMath.Kind.OTHER, "Spotify").contains("track in Spotify"))
+    }
 }
