@@ -47,4 +47,30 @@ class MediaTests {
         assertEquals("1:02:05", MediaMath.time(3_725_000))
         assertEquals("0:00", MediaMath.time(-5))
     }
+
+    @Test
+    fun anEpisodeIsPlayedInItsLastThirtySeconds() {
+        val hour = 3_600_000L
+        assertEquals(false, Episodes.moved(null, hour - 31_000, hour).played)
+        assertEquals(true, Episodes.moved(null, hour - 30_000, hour).played)
+        // Played stays played, also when started again from the top.
+        assertEquals(true, Episodes.moved(Progress(hour, hour, played = true), 5_000, hour).played)
+        // Not knowing the length yet never counts as the end.
+        assertEquals(false, Episodes.moved(null, 10_000, 0).played)
+    }
+
+    @Test
+    fun playingStartsWhereTheUserStopped() {
+        assertEquals(0L, Episodes.startAt(null))
+        assertEquals(754_000L, Episodes.startAt(Progress(754_000, 3_600_000)))
+        assertEquals(0L, Episodes.startAt(Progress(3_590_000, 3_600_000, played = true)))
+    }
+
+    @Test
+    fun episodesSayHowMuchIsLeft() {
+        assertEquals("Played", Episodes.label(Progress(1, 2, played = true), 0))
+        assertEquals("12 min left", Episodes.label(Progress(48 * 60_000L, 60 * 60_000L), 0))
+        assertEquals("1 h 2 min", Episodes.label(null, 3725))
+        assertEquals("", Episodes.label(null, 0))
+    }
 }

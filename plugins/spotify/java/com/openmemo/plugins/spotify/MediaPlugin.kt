@@ -40,6 +40,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.ai.VoiceCommand
+import com.openmemo.plugins.news.NewsItem
+import com.openmemo.plugins.news.NewsPlugin
+import com.openmemo.plugins.news.NewsSource
+import com.openmemo.glasses.ui.Accent
+import com.openmemo.glasses.ui.RowDivider
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.style.TextOverflow
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.ui.ApplyResult
@@ -64,12 +75,17 @@ object MediaPlugin : OpenMemoPlugin {
     override val subtitle = "Now playing on the glasses, playback controls for any app"
     override val icon = Icons.Default.LibraryMusic
 
+    private const val PAGE = 20
+
     lateinit var watcher: MediaWatcher
+        private set
+    lateinit var podcasts: PodcastPlayer
         private set
 
     override fun start(app: OpenMemoApp) {
         watcher = MediaWatcher(app, app.transport)
         watcher.attach()
+        podcasts = PodcastPlayer(app)
     }
 
     /** Any notification means notification access is granted, so media sessions can be read. */
@@ -107,6 +123,7 @@ object MediaPlugin : OpenMemoPlugin {
             GroupCard {
                 SwitchRow("Show new tracks on glasses", show) { watcher.setShowOnGlasses(it) }
             }
+            Podcasts()
             LyricsCard(app)
             OpenApp(now)
             Text(
@@ -139,6 +156,72 @@ object MediaPlugin : OpenMemoPlugin {
                 TextButton(onClick = { watcher.seekBy(s * 1000L) }, enabled = seek) {
                     Text(if (s < 0) "−${-s}" else "+$s", fontSize = 13.sp)
                 }
+            }
+        }
+    }
+
+    /** The News page's feeds that have episodes, each opening to its episode list. */
+    @Composable
+    private fun Podcasts() {
+        val news by NewsPlugin.feed.state.collectAsState()
+        SectionLabel("Podcasts")
+        if (news.podcasts.isEmpty()) {
+            Text("Add a podcast's RSS feed on the News page and switch it on. Its episodes show here after the next update.",
+                color = TextMuted, fontSize = 12.sp)
+            return
+        }
+        news.podcasts.forEach { source -> PodcastFeed(source) }
+    }
+
+    @Composable
+    private fun PodcastFeed(source: NewsSource) {
+        var open by remember { mutableStateOf(false) }
+        var episodes by remember { mutableStateOf<List<NewsItem>?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        var shown by remember { mutableIntStateOf(PAGE) }
+        LaunchedEffect(open) {
+            if (open && episodes == null) {
+                runCatching { NewsPlugin.feed.episodes(source.id) }
+                    .onSuccess { episodes = it }.onFailure { failed = true }
+            }
+        }
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (open) Icons.Default.ExpandMore else Icons.Default.ChevronRight, if (open) "Fold" else "Unfold", tint = TextMuted)
+            Text(source.name, color = TextPrimary, fontSize = 14.sp, modifier = Modifier.padding(start = 4.dp))
+        }
+        if (!open) return
+        GroupCard {
+            val list = episodes
+            when {
+                failed -> Text("Couldn't load the feed.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
+                list == null -> Text("Loading…", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
+                list.isEmpty() -> Text("No episodes with audio.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
+                else -> {
+                    list.take(shown).forEachIndexed { i, item ->
+                        if (i > 0) RowDivider()
+                        EpisodeRow(item)
+                    }
+                    if (list.size > shown) TextButton(onClick = { shown += PAGE }) { Text("Show more (${list.size - shown})") }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun EpisodeRow(item: NewsItem) {
+        val progress by podcasts.progress.collectAsState()
+        val loaded by podcasts.episode.collectAsState()
+        val playing by podcasts.playing.collectAsState()
+        val p = progress[item.audioUrl]
+        val isThis = loaded?.audioUrl == item.audioUrl
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(item.title, color = if (p?.played == true) TextMuted else TextPrimary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val date = if (item.publishedSec > 0) DateUtils.getRelativeTimeSpanString(item.publishedSec * 1000).toString() else ""
+                Text(listOf(date, Episodes.label(p, item.durationSec)).filter { it.isNotEmpty() }.joinToString(" · "), color = TextMuted, fontSize = 11.sp)
+            }
+            IconButton(onClick = { if (isThis && playing) podcasts.pause() else podcasts.play(item) }) {
+                Icon(if (isThis && playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (isThis && playing) "Pause" else "Play", tint = Accent)
             }
         }
     }
