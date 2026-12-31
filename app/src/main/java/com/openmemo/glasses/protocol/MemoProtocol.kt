@@ -472,8 +472,11 @@ object MemoProtocol {
 
     /**
      * Exact MemoMind notification packet (0x05 / 0x01):
-     *   TLV[0]: INT8 (1 = show, 0 = dismiss)
-     *   TLV[1]: JSON {"id", "a": appName, "type": 1, "ts": unixSec, "c": content, "ti": title, "pkg_name": pkg, "nd": 0}
+     *   TLV[0]: INT8 how to show it: 1 the full text, 3 only the app's icon while the glasses' screen is off
+     *           (the official app's Full Text and Icon styles, **HCI capture** on 1.0.4.127)
+     *   TLV[1]: JSON {"id", "a": appName, "type", "ts": unixSec, "c": content, "ti": title, "pkg_name": pkg, "nd"}
+     * The official app sends app notifications as type 0 and sets "nd" to 1 while the phone is unlocked with its
+     * screen on, which the glasses save to their list without popping up (**HCI capture**).
      */
     fun sendNotification(
         id: Int,
@@ -481,9 +484,10 @@ object MemoProtocol {
         title: String,
         content: String,
         packageName: String,
-        type: Int = 1,
+        type: Int = 0,
         timestampSeconds: Long = System.currentTimeMillis() / 1000L,
-        action: Int = 1
+        action: Int = NOTIFY_FULL_TEXT,
+        silent: Boolean = false
     ): DataPackage {
         val json = JSONObject().apply {
             put("id", id)
@@ -493,7 +497,7 @@ object MemoProtocol {
             put("c", content)
             put("ti", title)
             put("pkg_name", packageName)
-            put("nd", 0)
+            put("nd", if (silent) 1 else 0)
         }
         return DataPackage(
             SVC_NOTIFICATION,
@@ -509,8 +513,24 @@ object MemoProtocol {
         listOf(TlvField.int8(2), TlvField.json("[]"))
     )
 
-    /** Notification banner style (0x05 / 0x03) and scroll speed (0x05 / 0x04). */
-    fun setNotificationStyle(style: Int) = DataPackage(SVC_NOTIFICATION, 0x03, listOf(TlvField.int8(style)))
+    /** [sendNotification] styles: the full text, or only the app's icon while the glasses' screen is off. */
+    const val NOTIFY_FULL_TEXT = 1
+    const val NOTIFY_ICON = 3
+
+    /**
+     * Whether the phone forwards notifications (0x05 / 0x03, Int8 1 or 0). The official app sends it on connect and
+     * when its Notifications switch changes (**HCI capture** on 1.0.4.127); without 1 the glasses' Notifications
+     * menu doesn't keep what arrives.
+     */
+    fun setNotificationsEnabled(on: Boolean) = DataPackage(SVC_NOTIFICATION, 0x03, listOf(TlvField.int8(if (on) 1 else 0)))
+
+    /**
+     * Minutes after the Notifications menu is opened before the glasses clear what it showed (0x01 / 0x93, Int8;
+     * 0 never). The official app's Auto Clear offers 5, 10, 15 and None (**HCI capture** on 1.0.4.127).
+     */
+    fun setNotificationAutoClear(minutes: Int) = DataPackage(SVC_SYSTEM, 0x93, listOf(TlvField.int8(minutes.coerceIn(0, 120))))
+
+    /** Notification scroll speed (0x05 / 0x04). */
     fun setNotificationSpeed(speed: Int) = DataPackage(SVC_NOTIFICATION, 0x04, listOf(TlvField.int8(speed)))
 
     // --- Voice AI / KWS (SVC_VOICE_AI = 0x0C) ---

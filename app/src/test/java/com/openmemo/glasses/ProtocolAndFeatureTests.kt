@@ -79,6 +79,32 @@ class ProtocolAndFeatureTests {
         assertTrue(json.contains("\"ti\":\"Dana\""))
         assertTrue(json.contains("\"pkg_name\":\"com.whatsapp\""))
         assertTrue(json.contains("\"c\":\"שלום!\""))
+        // As the official app sends an app notification (HCI capture on 1.0.4.127).
+        assertTrue(json.contains("\"type\":0"))
+        assertTrue(json.contains("\"nd\":0"))
+    }
+
+    @Test
+    fun notificationPacket_iconStyleAndQuiet() {
+        val pkg = MemoProtocol.sendNotification(
+            id = 1, appName = "Proton Mail", title = "Matt", content = "Hi", packageName = "ch.protonmail.android",
+            action = MemoProtocol.NOTIFY_ICON, silent = true
+        )
+        assertEquals(3, pkg.bodyFields[0].asUint8())
+        assertTrue(pkg.bodyFields[1].asUtf8().contains("\"nd\":1"))
+    }
+
+    @Test
+    fun notificationSettingsPackets_matchCapture() {
+        // 0x05/0x03 [1] when notifications are on, [0] off; 0x01/0x93 [minutes] for Auto Clear (HCI capture).
+        listOf(true to 1, false to 0).forEach { (on, byte) ->
+            val pkg = MemoProtocol.setNotificationsEnabled(on)
+            assertEquals(listOf(0x05, 0x03, byte), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields.single().asUint8()))
+        }
+        listOf(5, 10, 15, 0).forEach { minutes ->
+            val pkg = MemoProtocol.setNotificationAutoClear(minutes)
+            assertEquals(listOf(0x01, 0x93, minutes), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields.single().asUint8()))
+        }
     }
 
     @Test

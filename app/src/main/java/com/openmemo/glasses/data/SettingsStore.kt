@@ -182,7 +182,12 @@ data class AppSettings(
     val autoPaginateLongMessages: Boolean = true,
     val notifCharsPerPage: Int = 120,
     val notifPageDelaySec: Int = 4,
-    val notifAutoDismissSec: Int = 12,
+    /** Minutes the glasses keep what their Notifications menu showed (0 never clears), as the official app's Auto Clear. */
+    val notifAutoClearMin: Int = 5,
+    /** Show only the app's icon while the glasses' screen is off (the official app's Icon style). */
+    val notifIconStyle: Boolean = false,
+    /** While the phone is unlocked with its screen on, the glasses save a notification without popping it up. */
+    val notifQuietWhilePhoneInUse: Boolean = true,
     val notifTempleVoiceReply: Boolean = true,
     val notifUseAllowlist: Boolean = false,
     val allowedPackages: Set<String> = emptySet(),
@@ -405,7 +410,9 @@ class SettingsStore(context: Context) {
             autoPaginateLongMessages = prefs.getBoolean("notif_paginate", d.autoPaginateLongMessages),
             notifCharsPerPage = prefs.getInt("notif_chars_page", d.notifCharsPerPage),
             notifPageDelaySec = prefs.getInt("notif_page_delay", d.notifPageDelaySec),
-            notifAutoDismissSec = prefs.getInt("notif_auto_dismiss_sec", d.notifAutoDismissSec),
+            notifAutoClearMin = prefs.getInt("notif_auto_clear_min", d.notifAutoClearMin),
+            notifIconStyle = prefs.getBoolean("notif_icon_style", d.notifIconStyle),
+            notifQuietWhilePhoneInUse = prefs.getBoolean("notif_quiet_phone_in_use", d.notifQuietWhilePhoneInUse),
             notifTempleVoiceReply = prefs.getBoolean("notif_temple_voice_reply", d.notifTempleVoiceReply),
             notifUseAllowlist = prefs.getBoolean("notif_use_allowlist", d.notifUseAllowlist),
             allowedPackages = prefs.getStringSet("allowed_pkgs", d.allowedPackages)?.toSet() ?: d.allowedPackages,
@@ -508,7 +515,9 @@ class SettingsStore(context: Context) {
             putBoolean("notif_paginate", s.autoPaginateLongMessages)
             putInt("notif_chars_page", s.notifCharsPerPage)
             putInt("notif_page_delay", s.notifPageDelaySec)
-            putInt("notif_auto_dismiss_sec", s.notifAutoDismissSec)
+            putInt("notif_auto_clear_min", s.notifAutoClearMin)
+            putBoolean("notif_icon_style", s.notifIconStyle)
+            putBoolean("notif_quiet_phone_in_use", s.notifQuietWhilePhoneInUse)
             putBoolean("notif_temple_voice_reply", s.notifTempleVoiceReply)
             putBoolean("notif_use_allowlist", s.notifUseAllowlist)
             putStringSet("allowed_pkgs", s.allowedPackages.toSet())

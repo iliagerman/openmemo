@@ -305,6 +305,10 @@ class GlassesTransport(
                 sendAckTracked(MemoProtocol.queryDeviceStatus())
                 val s = settingsStore.settings.value
                 sendNoWait(MemoProtocol.syncTime(System.currentTimeMillis(), java.util.TimeZone.getDefault(), s.clock24h, s.dateDayFirst))
+                // As the official app on connect: whether notifications come, which the Notifications menu needs to
+                // keep them, and when the glasses clear it.
+                sendNoWait(MemoProtocol.setNotificationsEnabled(s.notificationsEnabled))
+                sendNoWait(MemoProtocol.setNotificationAutoClear(s.notifAutoClearMin))
             }
             if (settingsStore.settings.value.autoUploadLanguageGlyphs) {
                 uploadLanguageGlyphPack()
