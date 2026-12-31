@@ -169,6 +169,12 @@ data class AppSettings(
     val todoListName: String = "",
     /** Ticking a to-do off on the glasses marks it done in the task app too: OpenMemo's only write there. */
     val todoMarkDone: Boolean = false,
+    /** Where the glasses' weather comes from: [WEATHER_OFF], [WEATHER_PLACE] (picked by name) or [WEATHER_PHONE]. */
+    val weatherSource: String = AppSettings.WEATHER_OFF,
+    val weatherPlaceName: String = "",
+    val weatherPlaceLat: Double = 0.0,
+    val weatherPlaceLon: Double = 0.0,
+    val weatherFahrenheit: Boolean = java.util.Locale.getDefault().country in AppSettings.FAHRENHEIT_COUNTRIES,
 
     // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
     // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
@@ -281,6 +287,12 @@ data class AppSettings(
     val monocularEye: Eye = Eye.LEFT
 ) {
     companion object {
+        const val WEATHER_OFF = "off"
+        const val WEATHER_PLACE = "place"
+        const val WEATHER_PHONE = "phone"
+        /** Countries that read temperatures in °F, for the first-run default. */
+        val FAHRENHEIT_COUNTRIES = setOf("US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH")
+
         /** Speech in more than one language: recognise whichever the user speaks. */
         const val MIXED_SPEECH = "auto"
         /** Transcription: let the model find the language of each recording. */
@@ -401,6 +413,11 @@ class SettingsStore(context: Context) {
             todoListKey = prefs.getString("todo_list_key_v1", d.todoListKey) ?: d.todoListKey,
             todoListName = prefs.getString("todo_list_name_v1", d.todoListName) ?: d.todoListName,
             todoMarkDone = prefs.getBoolean("todo_mark_done_v1", d.todoMarkDone),
+            weatherSource = prefs.getString("weather_source", d.weatherSource) ?: d.weatherSource,
+            weatherPlaceName = prefs.getString("weather_place_name", d.weatherPlaceName) ?: d.weatherPlaceName,
+            weatherPlaceLat = prefs.getString("weather_place_lat", null)?.toDoubleOrNull() ?: d.weatherPlaceLat,
+            weatherPlaceLon = prefs.getString("weather_place_lon", null)?.toDoubleOrNull() ?: d.weatherPlaceLon,
+            weatherFahrenheit = prefs.getBoolean("weather_fahrenheit", d.weatherFahrenheit),
             // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
             autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
@@ -507,6 +524,11 @@ class SettingsStore(context: Context) {
             putString("todo_list_key_v1", s.todoListKey)
             putString("todo_list_name_v1", s.todoListName)
             putBoolean("todo_mark_done_v1", s.todoMarkDone)
+            putString("weather_source", s.weatherSource)
+            putString("weather_place_name", s.weatherPlaceName)
+            putString("weather_place_lat", s.weatherPlaceLat.toString())
+            putString("weather_place_lon", s.weatherPlaceLon.toString())
+            putBoolean("weather_fahrenheit", s.weatherFahrenheit)
             putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)

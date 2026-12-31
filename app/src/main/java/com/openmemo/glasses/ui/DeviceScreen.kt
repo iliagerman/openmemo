@@ -70,6 +70,7 @@ fun DeviceScreen(app: OpenMemoApp, onOpenTab: (AppTab) -> Unit) {
                 // stay put: rebuilding them would cancel a change still on its way.
                 key(link.state, link.deviceAddress) { QuickMenuSettings(app, link) }
                 StatusAreaSettings(app)
+                WeatherSettings(app)
                 DashboardSettings(app, connected, settings.dashboardDraft)
                 DeviceDisplaySettings(app)
             }

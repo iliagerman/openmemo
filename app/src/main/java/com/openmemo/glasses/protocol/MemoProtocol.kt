@@ -268,6 +268,24 @@ object MemoProtocol {
     }
 
     /**
+     * The weather beside the clock on the glasses' Home screen (`0x02 / 0x03`): JSON {"c": place, "w": conditions,
+     * "t": temperature, "i": QWeather icon code, "l": low, "h": high}, whole degrees. The official app sends it this
+     * way when the weather or the unit changes, and on connect inside `0x02 / 0x02` after the clock style id; it
+     * converts °F itself, as the glasses take no unit (**HCI capture** on 1.0.4.127).
+     */
+    fun pushWeather(w: WeatherPayload): DataPackage {
+        val json = JSONObject().apply {
+            put("c", w.place)
+            put("w", w.text)
+            put("t", w.temperature)
+            put("i", w.icon)
+            put("l", w.low)
+            put("h", w.high)
+        }
+        return DataPackage(SVC_DASHBOARD, 0x03, listOf(TlvField.json(json.toString())))
+    }
+
+    /**
      * Fill the To-Do card (`0x02 / 0x08`, card 9) with open to-dos, as the official app does (HCI capture, 1.0.4.127):
      * a JSON array of {"id": Int, "ti": text, "ts": the due date as shown, e.g. "Dec 8 All Day" or "", "c": "",
      * "do": 0}. [reply] answers the glasses opening the card (`0x02/0x10` [9, 15]) with the same list as `0x11`.
@@ -619,6 +637,9 @@ data class GlyphUploadEntry(
 )
 
 /** One open to-do for the glasses' To-Do card: [due] is the text they print under it, empty when it has no date. */
+/** The weather for [MemoProtocol.pushWeather]: whole degrees in the unit the user picked. */
+data class WeatherPayload(val place: String, val text: String, val temperature: Int, val icon: Int, val low: Int, val high: Int)
+
 data class TodoPayload(
     val id: Int,
     val title: String,

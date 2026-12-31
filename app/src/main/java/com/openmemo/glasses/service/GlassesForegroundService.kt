@@ -192,6 +192,7 @@ class GlassesForegroundService : Service() {
         // Recording needs this service's microphone foreground type, so it starts here.
         app.recordings.restoreAllDay()
         var lastConnState = ConnectionState.DISCONNECTED
+        var weatherJob: kotlinx.coroutines.Job? = null
         scope.launch {
             app.transport.status.collect { st ->
                 if (st.state == ConnectionState.CONNECTED && lastConnState != ConnectionState.CONNECTED) {
@@ -202,6 +203,17 @@ class GlassesForegroundService : Service() {
                     if (app.settingsStore.settings.value.todoListKey.isNotEmpty()) {
                         scope.launch { app.todoSync.syncToGlasses() }
                     }
+                    // The weather beside the clock: now, then every half hour while connected.
+                    weatherJob?.cancel()
+                    weatherJob = scope.launch {
+                        while (true) {
+                            app.weatherSync.syncToGlasses()
+                            kotlinx.coroutines.delay(WeatherSyncManager.REFRESH_MS)
+                        }
+                    }
+                } else if (st.state != ConnectionState.CONNECTED && lastConnState == ConnectionState.CONNECTED) {
+                    weatherJob?.cancel()
+                    weatherJob = null
                 }
                 lastConnState = st.state
                 val text = when (st.state) {
