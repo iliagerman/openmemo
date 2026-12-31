@@ -118,7 +118,17 @@ Every `0x04` adds lines under the previous ones, so it suits subtitles, not page
 
 ### Notifications (`0x05`)
 
-`0x01`: Int8 action + JSON `{"id","a","type","ts","c","ti","pkg_name","nd"}`, which adds a notification **verified**.
+`0x01`: Int8 style + JSON `{"id","a","type","ts","c","ti","pkg_name","nd"}`, which adds a notification **verified**.
+The official app sends style 1 for Full Text and 3 for Icon (only the app's icon while the screen is off), `type` 0
+for an app notification, and `nd` 1 while the phone is unlocked with its screen on, which the glasses save to their
+list without popping up (its "Avoid duplicate alerts"; the switch itself sends nothing) (**HCI capture** on 1.0.4.127).
+
+`0x03`: Int8 1 or 0, whether the phone forwards notifications. The official app sends it on connect and when its
+Notifications switch changes. Without 1 the glasses show a notification as it arrives but their Notifications menu
+keeps nothing (**HCI capture**, **verified** on the glasses).
+
+The Notifications menu's Auto Clear is `0x01 / 0x93`: Int8 minutes after the menu is opened before the glasses clear
+what it showed; the official app offers 5, 10, 15 and 0 for None (**HCI capture**).
 There is **no per-notification delete**. Sending this command with only an `id` creates an empty
 entry dated 1970. Clear everything with `0x02 / 0x08` (slot 2, `[]`).
 
