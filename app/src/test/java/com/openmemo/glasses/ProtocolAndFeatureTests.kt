@@ -128,12 +128,34 @@ class ProtocolAndFeatureTests {
         assertEquals("Done", answerPkg.bodyFields[2].asUtf8())
 
         val calPkg = MemoProtocol.pushCalendarEvents(
-            listOf(CalendarEventPayload(1, "Standup", 1732788000L, "10:00-10:30"))
+            listOf(CalendarEventPayload(1, "Standup", "10:00 – 10:30", ""))
         )
         assertEquals(0x02, calPkg.serviceId)
         assertEquals(0x08, calPkg.commandId)
-        assertEquals(10, calPkg.bodyFields[0].asUint8())
+        // Events and "no events" both go to the Calendar card, 11: events sent as 10 never showed.
+        assertEquals(11, calPkg.bodyFields[0].asUint8())
         assertTrue(calPkg.bodyFields[1].asUtf8().contains("\"ti\":\"Standup\""))
+        // The time travels as the text the glasses print, as the official app sends it.
+        assertEquals("10:00 – 10:30", org.json.JSONArray(calPkg.bodyFields[1].asUtf8()).getJSONObject(0).getString("ts"))
+        assertEquals(11, MemoProtocol.pushCalendarEvents(emptyList()).bodyFields[0].asUint8())
+        // Opening the card asks for the events again; the answer is the same list as 0x02/0x11.
+        val answer = MemoProtocol.pushCalendarEvents(listOf(CalendarEventPayload(1, "Standup", "10:00 – 10:30", "")), reply = true)
+        assertEquals(0x02 to 0x11, answer.serviceId to answer.commandId)
+        assertEquals(calPkg.bodyFields, answer.bodyFields)
+
+        // The To-Do card, 9, in the official app's format: text, due date as shown, done flag 0.
+        val todoPkg = MemoProtocol.pushTodos(listOf(TodoPayload(2, "Buy coffee", "Dec 8 All Day"), TodoPayload(1, "Call Ana", "")))
+        assertEquals(0x02 to 0x08, todoPkg.serviceId to todoPkg.commandId)
+        assertEquals(9, todoPkg.bodyFields[0].asUint8())
+        val todo = org.json.JSONArray(todoPkg.bodyFields[1].asUtf8()).getJSONObject(0)
+        assertEquals(listOf(2, "Buy coffee", "Dec 8 All Day", "", 0), listOf(todo.getInt("id"), todo.getString("ti"), todo.getString("ts"), todo.getString("c"), todo.getInt("do")))
+        val todoAnswer = MemoProtocol.pushTodos(listOf(TodoPayload(1, "Call Ana", "")), reply = true)
+        assertEquals(0x11, todoAnswer.commandId)
+        // A to-do ticked off on the glasses is confirmed by echoing it as 0x02/0x13.
+        val done = MemoProtocol.todoDoneAck(9, 2, "{\"id\":2,\"status\":1}")
+        assertEquals(0x02 to 0x13, done.serviceId to done.commandId)
+        assertEquals(listOf(9, 2), listOf(done.bodyFields[0].asUint8(), done.bodyFields[1].asUint8()))
+        assertEquals("{\"id\":2,\"status\":1}", done.bodyFields[2].asUtf8())
 
 
         val clearAllPkg = MemoProtocol.clearAllNotifications()

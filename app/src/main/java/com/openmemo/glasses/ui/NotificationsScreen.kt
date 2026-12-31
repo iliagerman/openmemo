@@ -135,7 +135,7 @@ fun NotificationsScreen(app: OpenMemoApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (listenerConnected) "Notification Access: ACTIVE" else "Notification Access: OFF",
-                        color = if (listenerConnected) Accent else WarnAmber,
+                        color = if (listenerConnected) OkGreen else WarnAmber,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
@@ -377,7 +377,7 @@ fun NotificationsScreen(app: OpenMemoApp) {
         }
 
         // 4. Quick Replies
-        SectionCard("Quick Reply Templates (English & Hebrew)") {
+        SectionCard("Quick Reply Templates") {
             OutlinedTextField(
                 value = quickRepliesDraft,
                 onValueChange = { quickRepliesDraft = it },
