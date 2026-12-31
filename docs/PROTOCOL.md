@@ -89,7 +89,11 @@ What a pick needs from the phone (**HCI capture** of the official app on 1.0.4.1
 Shut down (14) and Restart (15) send nothing; the glasses act alone. Sound toggle (10) sends `0x01 / 0x34` [10] and
 the phone switches the sound with `0x01 / 0x23`: Int8 0 Harman, 1 Quiet mode ("private sound effects"). The glasses
 report the mode as `eq_mode` in `0x01 / 0x06`. The official app answers about 300 ms after the pick; answered at once,
-the glasses switch without showing their banner.
+the glasses switch without showing their banner. Teleprompter (2) sends `0x01 / 0x34` [2] and the official
+app opens its teleprompter (`0x04 / 0x01`); in its voice-follow mode a tap on the glasses sends `0x04 / 0x0A` [0]
+(pause) or `0x04 / 0x0B` [0] (resume), which it echoes back without fields, and a long press closes it (`0x01 / 0x1D`
+[5]). Memo Memory (18) sends no pick: the glasses ask `0x01 / 0x44` [1] and the official app answers `0x01 / 0x45`
+[1] (rejected) without Memo+, which the glasses show as "Please upgrade to Memo+ membership".
 
 ### Dashboard (`0x02`)
 
