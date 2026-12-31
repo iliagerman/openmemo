@@ -1,7 +1,5 @@
 package com.openmemo.glasses.ui
 
-import com.openmemo.glasses.ai.GlassesDisplayOwner
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,14 +22,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,15 +36,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.openmemo.glasses.HardwareKeyBus
 import com.openmemo.glasses.OpenMemoApp
-import com.openmemo.glasses.ai.TeleprompterVoiceFollower
-import com.openmemo.glasses.bluetooth.GlassesEvent
 import com.openmemo.glasses.data.TeleprompterScript
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
-import com.openmemo.glasses.protocol.MemoProtocol
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.openmemo.glasses.service.PrompterMode
+import com.openmemo.glasses.service.TeleprompterSession
 import java.util.UUID
 
 @Composable
@@ -57,126 +48,39 @@ fun TeleprompterScreen(app: OpenMemoApp) {
     val settings by app.settingsStore.settings.collectAsState()
     val scripts by app.settingsStore.scripts.collectAsState()
     val vfState by app.teleprompterVoice.state.collectAsState()
-    val scope = rememberCoroutineScope()
 
-    var selectedId by remember { mutableStateOf(scripts.firstOrNull()?.id ?: "") }
-    val activeScript = scripts.firstOrNull { it.id == selectedId } ?: scripts.firstOrNull()
-
-    var isLive by remember { mutableStateOf(false) }
-    // Tell the AI reply player to use notification cards while the prompter owns the display.
-    DisposableEffect(isLive) {
-        GlassesDisplayOwner.busyWith = if (isLive) "teleprompter" else null
-        onDispose { if (isLive) GlassesDisplayOwner.busyWith = null }
-    }
-    var isAutoScrolling by remember { mutableStateOf(false) }
-    var isVoiceFollow by remember { mutableStateOf(false) }
-    var currentPage by remember { mutableIntStateOf(0) }
+    // The session lives outside this screen: Quick Launch on the glasses can start it too.
+    val prompter by app.teleprompter.state.collectAsState()
+    var selectedId by remember { mutableStateOf(prompter.scriptId ?: scripts.firstOrNull()?.id ?: "") }
+    val isLive = prompter.live
+    val activeScript = scripts.firstOrNull { it.id == (if (isLive) prompter.scriptId else selectedId) } ?: scripts.firstOrNull()
+    val isVoiceFollow = isLive && prompter.mode == PrompterMode.VOICE
+    val isAutoScrolling = isLive && prompter.mode == PrompterMode.AUTO
+    var previewLine by remember { mutableIntStateOf(0) }
     var editingScript by remember { mutableStateOf<TeleprompterScript?>(null) }
 
-    // Glasses teleprompter view: 8 rows x 36 chars, redrawn in place. The firmware focus box covers rows 3..5,
-    // so the line being read sits at row 3 with earlier lines above and the next lines below.
-    val charsPerLine = settings.teleCharsPerLine.coerceIn(16, GLASSES_CHARS)
+    val charsPerLine = settings.teleCharsPerLine.coerceIn(16, TeleprompterSession.GLASSES_CHARS)
     val logicalLines = remember(activeScript, charsPerLine) {
         if (activeScript == null) emptyList()
         else HebrewGlyphEngine.wrapAndShapeLines(activeScript.content, charsPerLine, enableVisualRtl = false)
     }
-    val glassesLines = remember(activeScript, charsPerLine, settings.visualRtlOrder) {
-        if (activeScript == null) emptyList()
-        else HebrewGlyphEngine.wrapAndShapeLines(activeScript.content, charsPerLine, settings.visualRtlOrder)
-    }
-    // Cumulative word count at the end of each line, to map a spoken word index to a line.
-    val lineWordEnds = remember(logicalLines) {
-        var running = 0
-        logicalLines.map { line -> running += TeleprompterVoiceFollower.tokenize(line).size; running }
-    }
-    val lastLine = (glassesLines.size - 1).coerceAtLeast(0)
-    val clampedPage = currentPage.coerceIn(0, lastLine)
+    val lastLine = (logicalLines.size - 1).coerceAtLeast(0)
+    val clampedPage = (if (isLive) prompter.line else previewLine).coerceIn(0, lastLine)
 
     fun windowOf(lines: List<String>, line: Int): List<String> =
         (line - FOCUS_ROW until line - FOCUS_ROW + GLASSES_ROWS).map { lines.getOrElse(it) { "" } }
 
-    /** Shows the script with [lineIdx] at the top of the focus box. */
-    fun pushCurrentPage(lineIdx: Int, syncVoiceCursor: Boolean = true) {
-        val line = lineIdx.coerceIn(0, lastLine)
-        currentPage = line
-        if (syncVoiceCursor && isVoiceFollow) {
-            app.teleprompterVoice.syncCursor(if (line == 0) 0 else lineWordEnds.getOrElse(line - 1) { 0 })
-        }
-        val window = windowOf(glassesLines, line)
-        scope.launch { app.transport.sendAckTracked(MemoProtocol.teleprompterSendPage(1, window), waitAck = false) }
+    fun pushCurrentPage(line: Int) {
+        if (isLive) app.teleprompter.moveTo(line) else previewLine = line.coerceIn(0, lastLine)
     }
 
-    fun startGlassesDisplay(script: TeleprompterScript, startLine: Int = 0) {
-        isLive = true
-        currentPage = startLine
-        scope.launch {
-            app.transport.ensureGlyphsForText(script.content)
-            app.transport.closeTextDisplay()
-            app.transport.sendAckTracked(
-                MemoProtocol.teleprompterStart(
-                    fontSize = 1, lineSpace = 1, mode = 1,
-                    brightness = settings.brightness, position = settings.verticalPosition,
-                    distance = settings.focalDistance, showTimer = false
-                ),
-                waitAck = true,
-                timeoutMs = 1500L
-            )
-            delay(600L)
-            pushCurrentPage(startLine, syncVoiceCursor = false)
-            delay(300L)
-            app.transport.sendAckTracked(MemoProtocol.teleprompterResume(), waitAck = false)
-        }
-    }
-
-    // Stop voice follower cleanly if user leaves the Teleprompter tab
-    DisposableEffect(Unit) {
-        onDispose { app.teleprompterVoice.stop() }
-    }
-
-    // Voice follow: keep the line being spoken at the top of the focus box.
-    LaunchedEffect(isVoiceFollow, activeScript?.id) {
-        if (!isVoiceFollow || activeScript == null) {
-            app.teleprompterVoice.stop()
-            return@LaunchedEffect
-        }
-        if (!isLive) startGlassesDisplay(activeScript, clampedPage)
-        val lang = if (HebrewGlyphEngine.containsHebrew(activeScript.content)) "he-IL" else "en-US"
-        val startWord = if (clampedPage == 0) 0 else lineWordEnds.getOrElse(clampedPage - 1) { 0 }
-        app.teleprompterVoice.start(
-            scriptText = activeScript.content,
-            startWordIndex = startWord,
-            languageCode = lang
-        ) { matchedWordIdx ->
-            val spokenLine = lineWordEnds.indexOfFirst { it > matchedWordIdx }.let { if (it < 0) lastLine else it }
-            if (spokenLine > currentPage) pushCurrentPage(spokenLine, syncVoiceCursor = false)
-        }
-    }
-
-    // Capture phone Volume Up/Down keys when teleprompter is active
-    DisposableEffect(isLive, settings.teleVolumeKeyTurn) {
-        HardwareKeyBus.captureVolumeKeys = isLive && settings.teleVolumeKeyTurn
-        onDispose { HardwareKeyBus.captureVolumeKeys = false }
-    }
-
-    LaunchedEffect(isLive, glassesLines.size) {
-        if (!isLive) return@LaunchedEffect
-        HardwareKeyBus.pageTurnEvents.collect { delta -> pushCurrentPage(currentPage + delta * PAGE_STEP) }
-    }
-
-    // Listen to glasses-initiated page-turn events
-    LaunchedEffect(isLive, glassesLines.size) {
-        if (!isLive) return@LaunchedEffect
-        app.transport.events.collect { ev ->
-            if (ev is GlassesEvent.TeleprompterPageTurn) pushCurrentPage(currentPage + ev.delta * PAGE_STEP)
-        }
-    }
-
-    // Auto-scroll: one line at a time, paced by the words on that line and the WPM setting.
-    LaunchedEffect(isLive, isAutoScrolling, settings.teleWpm, glassesLines.size) {
-        while (isLive && isAutoScrolling) {
-            val words = TeleprompterVoiceFollower.tokenize(logicalLines.getOrElse(currentPage) { "" }).size.coerceAtLeast(2)
-            delay((words * 60_000L) / settings.teleWpm.coerceIn(40, 300))
-            if (currentPage < lastLine) pushCurrentPage(currentPage + 1) else isAutoScrolling = false
+    /** Starts on the glasses in [mode], or switches mode while live; [mode] again goes back to turning pages by hand. */
+    fun toggleMode(mode: PrompterMode) {
+        val script = activeScript ?: return
+        when {
+            !isLive -> app.teleprompter.start(script, clampedPage, mode)
+            prompter.mode == mode -> app.teleprompter.setMode(PrompterMode.MANUAL)
+            else -> app.teleprompter.setMode(mode)
         }
     }
 
@@ -223,20 +127,9 @@ fun TeleprompterScreen(app: OpenMemoApp) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = {
-                        if (!isLive) {
-                            // Following the speaker is the default; Voice Follow / Auto WPM switch modes.
-                            activeScript?.let {
-                                startGlassesDisplay(it, 0)
-                                isVoiceFollow = true
-                                isAutoScrolling = false
-                            }
-                        } else {
-                            isLive = false
-                            isAutoScrolling = false
-                            isVoiceFollow = false
-                            app.teleprompterVoice.stop()
-                            app.transport.sendNoWait(MemoProtocol.teleprompterStop())
-                        }
+                        // Following the speaker is the default; Voice Follow / Auto WPM switch modes.
+                        if (!isLive) activeScript?.let { app.teleprompter.start(it, 0, PrompterMode.VOICE) }
+                        else app.teleprompter.stop()
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isLive) DangerRed else Accent
@@ -247,10 +140,7 @@ fun TeleprompterScreen(app: OpenMemoApp) {
                 }
 
                 Button(
-                    onClick = {
-                        isVoiceFollow = !isVoiceFollow
-                        if (isVoiceFollow) isAutoScrolling = false
-                    },
+                    onClick = { toggleMode(PrompterMode.VOICE) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isVoiceFollow) WarnAmber else SurfaceDark
                     ),
@@ -267,10 +157,7 @@ fun TeleprompterScreen(app: OpenMemoApp) {
                     modifier = Modifier.weight(1f)
                 ) { Text("Prev Page") }
                 OutlinedButton(
-                    onClick = {
-                        isAutoScrolling = !isAutoScrolling
-                        if (isAutoScrolling) isVoiceFollow = false
-                    },
+                    onClick = { toggleMode(PrompterMode.AUTO) },
                     modifier = Modifier.weight(1f)
                 ) { Text(if (isAutoScrolling) "Pause WPM" else "Auto WPM") }
                 OutlinedButton(
@@ -282,7 +169,7 @@ fun TeleprompterScreen(app: OpenMemoApp) {
         }
 
         // 2. Scripts Library
-        SectionCard("Scripts Library (Hebrew & English)") {
+        SectionCard("Scripts Library") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -307,7 +194,8 @@ fun TeleprompterScreen(app: OpenMemoApp) {
                         selected = isSelected,
                         onClick = {
                             selectedId = script.id
-                            currentPage = 0
+                            previewLine = 0
+                            if (isLive) app.teleprompter.start(script, 0, prompter.mode)
                         },
                         label = { Text(script.title.ifBlank { "Untitled" }, maxLines = 1) },
                         modifier = Modifier.weight(1f)
@@ -327,14 +215,8 @@ fun TeleprompterScreen(app: OpenMemoApp) {
             SliderRow("Auto-Scroll Speed (WPM)", settings.teleWpm, 50..260) { v ->
                 app.settingsStore.update { it.copy(teleWpm = v) }
             }
-            SliderRow("Font Size (px)", settings.teleFontSize, 18..42) { v ->
-                app.settingsStore.update { it.copy(teleFontSize = v) }
-            }
             SliderRow("Chars per Line", settings.teleCharsPerLine, 16..46) { v ->
                 app.settingsStore.update { it.copy(teleCharsPerLine = v) }
-            }
-            SliderRow("Lines per Page", settings.teleLinesPerPage, 2..6) { v ->
-                app.settingsStore.update { it.copy(teleLinesPerPage = v) }
             }
             SettingToggle("Turn pages with phone Volume Up / Down keys", settings.teleVolumeKeyTurn) { v ->
                 app.settingsStore.update { it.copy(teleVolumeKeyTurn = v) }
@@ -360,7 +242,7 @@ fun TeleprompterScreen(app: OpenMemoApp) {
                     OutlinedTextField(
                         value = body,
                         onValueChange = { body = it },
-                        label = { Text("Script text (Hebrew / English)") },
+                        label = { Text("Script text") },
                         minLines = 6,
                         maxLines = 12,
                         modifier = Modifier.fillMaxWidth()
@@ -384,9 +266,6 @@ fun TeleprompterScreen(app: OpenMemoApp) {
     }
 }
 
-private const val GLASSES_ROWS = 8
-private const val GLASSES_CHARS = 36
-/** First row of the firmware focus box (rows 3..5). */
-private const val FOCUS_ROW = 3
-/** Volume keys / Prev / Next move one focus box (3 lines). */
-private const val PAGE_STEP = 3
+private const val GLASSES_ROWS = TeleprompterSession.GLASSES_ROWS
+private const val FOCUS_ROW = TeleprompterSession.FOCUS_ROW
+private const val PAGE_STEP = TeleprompterSession.PAGE_STEP
