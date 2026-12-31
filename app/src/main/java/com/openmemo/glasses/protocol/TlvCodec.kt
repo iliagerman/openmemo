@@ -73,6 +73,16 @@ data class TlvField(
             TlvType.INT16.code,
             byteArrayOf(((v shr 8) and 0xFF).toByte(), (v and 0xFF).toByte())
         )
+        /** Seconds, 4 bytes big-endian (type 0x04). */
+        fun timestamp(seconds: Long) = TlvField(
+            TlvType.TIMESTAMP.code,
+            byteArrayOf(
+                ((seconds shr 24) and 0xFF).toByte(),
+                ((seconds shr 16) and 0xFF).toByte(),
+                ((seconds shr 8) and 0xFF).toByte(),
+                (seconds and 0xFF).toByte()
+            )
+        )
         fun int32(v: Int) = TlvField(
             TlvType.INT32.code,
             byteArrayOf(

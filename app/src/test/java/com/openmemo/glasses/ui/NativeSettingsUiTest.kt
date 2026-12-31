@@ -35,18 +35,15 @@ import org.robolectric.annotation.Config
 class NativeSettingsUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun editAnOfflineDraftWithoutSendingAndKeepItAcrossSettingsReload() {
+    @Test fun theCardsCanOnlyChangeWhileTheGlassesAreConnected_soNothingWaitsUnsent() {
         val app = ApplicationProvider.getApplicationContext<OpenMemoApp>()
-        compose.setContent { OpenMemoTheme { SettingsPageScreen(app, SettingsPage.GLASSES, {}, {}) } }
-        compose.onNodeWithText("Read from glasses").performScrollTo().assertIsNotEnabled()
+        compose.setContent { OpenMemoTheme { DeviceScreen(app, onOpenTab = {}) } }
+        compose.onNodeWithText("Connect the glasses to change the cards.").performScrollTo().assertExists()
+        compose.onNodeWithContentDescription("Move News up").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Wake card").performScrollTo().performClick()
-        compose.onNode(hasText("Calendar") and hasClickAction()).performClick()
-        repeat(3) { compose.onNodeWithContentDescription("Move News up").performScrollTo().performClick() }
-        compose.onNodeWithText("Apply to glasses").performScrollTo().assertIsNotEnabled()
         compose.runOnIdle {
-            val saved = SettingsStore(app).settings.value.dashboardDraft
-            assertEquals(CALENDAR, saved.selected)
-            assertEquals(listOf(NEWS, NOTIFICATIONS, CALENDAR, STOCKS), saved.order)
+            assertEquals(0, compose.onAllNodes(hasText("Calendar") and hasClickAction()).fetchSemanticsNodes().size)
+            assertEquals(DashboardLayout(), SettingsStore(app).settings.value.dashboardDraft)
             assertTrue(app.transport.packetLogs.value.none { it.direction == "TX" })
         }
     }
