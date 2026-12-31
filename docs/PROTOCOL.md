@@ -85,6 +85,12 @@ Shortcut ids, as the official app names them on 1.0.4.127 (**HCI capture** of it
 9 Mute Toggle, 10 Sound Toggle, 12 Brightness+, 13 Brightness−, 14 Shut Down, 15 Restart, 18 Memo Memory, 20 Pomodoro.
 There is no "Ask AI" id: OpenMemo answers a picked 0 by asking the AI.
 
+What a pick needs from the phone (**HCI capture** of the official app on 1.0.4.127, **verified** on the glasses):
+Shut down (14) and Restart (15) send nothing; the glasses act alone. Sound toggle (10) sends `0x01 / 0x34` [10] and
+the phone switches the sound with `0x01 / 0x23`: Int8 0 Harman, 1 Quiet mode ("private sound effects"). The glasses
+report the mode as `eq_mode` in `0x01 / 0x06`. The official app answers about 300 ms after the pick; answered at once,
+the glasses switch without showing their banner.
+
 ### Dashboard (`0x02`)
 
 | Cmd | Payload | Meaning |
