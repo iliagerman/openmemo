@@ -52,6 +52,14 @@ class PodcastPlayer(private val context: Context) {
     private val _playing = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
+    private val _speed = MutableStateFlow(prefs.getFloat("speed", 1f))
+    val speed: StateFlow<Float> = _speed.asStateFlow()
+
+    private val _sleep = MutableStateFlow<Sleep?>(null)
+    /** The sleep timer, if set. */
+    val sleep: StateFlow<Sleep?> = _sleep.asStateFlow()
+    private var sleepJob: Job? = null
+
     private val _progress = MutableStateFlow(loadProgress())
     /** Every episode's progress, by audio address. */
     val progress: StateFlow<Map<String, Progress>> = _progress.asStateFlow()
@@ -110,6 +118,7 @@ class PodcastPlayer(private val context: Context) {
         resumeOnFocus = false
         if (!focus()) return
         p.start()
+        applySpeed(p)
         wifi.takeIf { !it.isHeld }?.acquire()
         context.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         _playing.value = true
@@ -138,6 +147,31 @@ class PodcastPlayer(private val context: Context) {
         // Exactly there, not at the nearest keyframe: a 10-second skip should move 10 seconds.
         p.seekTo(MediaMath.clamp(ms, p.duration.toLong()), MediaPlayer.SEEK_CLOSEST)
         save(); publish(if (p.isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED)
+    }
+
+    /** Sets the speed for every episode; a paused one takes it when it plays again. */
+    fun setSpeed(speed: Float) {
+        _speed.value = speed
+        prefs.edit().putFloat("speed", speed).apply()
+        player?.takeIf { prepared && it.isPlaying }?.let { applySpeed(it); publish(PlaybackState.STATE_PLAYING) }
+    }
+
+    // Setting the speed on a paused player starts it, so this is only done while playing.
+    private fun applySpeed(p: MediaPlayer) {
+        runCatching { p.playbackParams = p.playbackParams.setSpeed(_speed.value) }
+            .onFailure { Log.w(TAG, "speed ${_speed.value} refused: ${it.message}") }
+    }
+
+    /** Pauses after [minutes]; [Sleep.OFF] cancels. (An episode's end needs no timer: nothing plays after it.) */
+    fun setSleep(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes == Sleep.OFF) { _sleep.value = null; return }
+        _sleep.value = Sleep(SystemClock.elapsedRealtime() + minutes * 60_000L)
+        sleepJob = scope.launch {
+            delay(minutes * 60_000L)
+            _sleep.value = null
+            pause()
+        }
     }
 
     private fun finished() {
@@ -194,7 +228,7 @@ class PodcastPlayer(private val context: Context) {
         val position = player?.takeIf { prepared }?.currentPosition?.toLong() ?: 0
         session.setPlaybackState(
             PlaybackState.Builder()
-                .setState(state, position, if (state == PlaybackState.STATE_PLAYING) 1f else 0f, SystemClock.elapsedRealtime())
+                .setState(state, position, if (state == PlaybackState.STATE_PLAYING) _speed.value else 0f, SystemClock.elapsedRealtime())
                 .setActions(
                     PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                         PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
@@ -225,7 +259,16 @@ class PodcastPlayer(private val context: Context) {
 
     private fun focus() = audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
+    /** A sleep timer: pause at [untilMs] (elapsed realtime). */
+    data class Sleep(val untilMs: Long) {
+        companion object {
+            const val OFF = 0
+            val MINUTES = listOf(15, 30, 45, 60)
+        }
+    }
+
     companion object {
+        val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
         const val SKIP_MS = 30_000L
         private const val TAG = "OpenMemoPodcast"
     }

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.ui.ApplyResult
@@ -143,6 +144,7 @@ object MediaPlugin : OpenMemoPlugin {
             modifier = Modifier.padding(top = if (n == null) 14.dp else 2.dp))
         Text(listOfNotNull(n?.artist, n?.album).filter { it.isNotBlank() }.joinToString(" · "), color = TextMuted, fontSize = 13.sp)
         if (n != null && n.durationMs > 0) Position(n)
+        if (n != null && n.packageName == LocalContext.current.packageName) PodcastExtras()
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { watcher.previous() }, enabled = n != null) { Icon(Icons.Default.SkipPrevious, "Previous") }
             FilledIconButton(onClick = { watcher.playPause() }, enabled = n != null) {
@@ -262,6 +264,36 @@ object MediaPlugin : OpenMemoPlugin {
         }
         ApplyResult(apply)
     }
+
+    /** Speed and sleep timer, for OpenMemo's own player. */
+    @Composable
+    private fun PodcastExtras() {
+        val speed by podcasts.speed.collectAsState()
+        val sleep by podcasts.sleep.collectAsState()
+        var speeds by remember { mutableStateOf(false) }
+        var sleeps by remember { mutableStateOf(false) }
+        var clock by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+        LaunchedEffect(sleep) { while (sleep != null) { clock = SystemClock.elapsedRealtime(); delay(15_000) } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Box {
+                TextButton(onClick = { speeds = true }) { Text("Speed ${speedLabel(speed)}"); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded = speeds, onDismissRequest = { speeds = false }) {
+                    PodcastPlayer.SPEEDS.forEach { s -> DropdownMenuItem(text = { Text(speedLabel(s)) }, onClick = { podcasts.setSpeed(s); speeds = false }) }
+                }
+            }
+            Box {
+                val until = sleep?.untilMs
+                val label = if (until == null) "Sleep timer" else "Sleep: ${((until - clock + 59_999) / 60_000).coerceAtLeast(1)} min"
+                TextButton(onClick = { sleeps = true }) { Text(label); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded = sleeps, onDismissRequest = { sleeps = false }) {
+                    PodcastPlayer.Sleep.MINUTES.forEach { m -> DropdownMenuItem(text = { Text("$m min") }, onClick = { podcasts.setSleep(m); sleeps = false }) }
+                    if (sleep != null) DropdownMenuItem(text = { Text("Off") }, onClick = { podcasts.setSleep(PodcastPlayer.Sleep.OFF); sleeps = false })
+                }
+            }
+        }
+    }
+
+    private fun speedLabel(s: Float) = if (s % 1f == 0f) "${s.toInt()}×" else "$s×"
 
     /** A bar that follows playback and seeks where it's let go. */
     @Composable
