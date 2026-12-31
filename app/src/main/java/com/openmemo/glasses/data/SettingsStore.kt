@@ -20,6 +20,8 @@ enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolea
     // The glasses show 0 as Captions; OpenMemo answers it by asking the AI.
     ASK_AI(0, "Captions (OpenMemo asks the AI)"),
     RECORD_MEETING(1, "Recorder"),
+    // Opens OpenMemo's teleprompter, as the official app opens its own.
+    TELEPROMPTER(2, "Teleprompter"),
     PLAY_PAUSE(4, "Play/Pause"),
     PREVIOUS(5, "Previous track"),
     NEXT(6, "Next track"),
@@ -32,7 +34,9 @@ enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolea
     BRIGHTNESS_DOWN(13, "Brightness down"),
     // The glasses do these themselves and send the phone nothing (HCI capture on 1.0.4.127).
     SHUT_DOWN(14, "Shut down", phoneActs = false),
-    RESTART(15, "Restart", phoneActs = false);
+    RESTART(15, "Restart", phoneActs = false),
+    // The glasses ask with 0x01/0x44, not a pick; OpenMemo answers with its all-day recording.
+    MEMO_MEMORY(18, "Memo Memory");
 
     companion object {
         fun byId(id: Int) = entries.firstOrNull { it.id == id }
@@ -42,9 +46,7 @@ enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolea
          * firmware 1.0.4.127). The ones not in [entries] OpenMemo doesn't handle when they're picked.
          */
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
-            2 -> "Teleprompter"
             3 -> "Translator"
-            18 -> "Memo Memory"
             20 -> "Pomodoro"
             else -> "Glasses action $id"
         }

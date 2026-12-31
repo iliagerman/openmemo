@@ -17,6 +17,7 @@ import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.protocol.PacketStreamAssembler
 import com.openmemo.glasses.protocol.TlvCodec
 import com.openmemo.glasses.protocol.TlvField
+import com.openmemo.glasses.protocol.TlvType
 import com.openmemo.glasses.protocol.metadataObjects
 import com.openmemo.glasses.protocol.reportedFirmwareLanguage
 import com.openmemo.glasses.protocol.reportedShortcutSlots
@@ -92,6 +93,8 @@ sealed class GlassesEvent {
      */
     data class CardItemDone(val card: Int, val kind: Int, val itemId: Int, val json: String) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
+    /** 0x04/0x0A (paused) or 0x04/0x0B (resumed) [Int8 0]: a tap on the glasses in the teleprompter (HCI capture). */
+    data class TeleprompterPaused(val paused: Boolean) : GlassesEvent()
     /** 0x01/0x3C: the glasses' long recording ("Memo Memory") is actually running or not. */
     data class LongRecordingStatus(val on: Boolean) : GlassesEvent()
     /** 0x01/0x44: the user switched Memo Memory on or off on the glasses; answer with MemoProtocol.memoMemoryResult. */
@@ -679,6 +682,10 @@ class GlassesTransport(
                 if (pkg.commandId == 0x08 || pkg.commandId == 0x07) {
                     val dir = pkg.bodyFields.firstOrNull()?.asUint8() ?: 1
                     _events.tryEmit(GlassesEvent.TeleprompterPageTurn(if (dir == 0) -1 else 1))
+                }
+                // A tap pauses or resumes; the glasses' acknowledgement of ours carries a STATUS field instead.
+                if ((pkg.commandId == 0x0A || pkg.commandId == 0x0B) && pkg.bodyFields.firstOrNull()?.type == TlvType.INT8.code) {
+                    _events.tryEmit(GlassesEvent.TeleprompterPaused(pkg.commandId == 0x0A))
                 }
             }
             MemoProtocol.SVC_VOICE_AI -> {

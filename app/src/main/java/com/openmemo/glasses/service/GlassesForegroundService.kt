@@ -284,6 +284,9 @@ class GlassesForegroundService : Service() {
             GlassesShortcut.SOUND_TOGGLE -> toggleSound(app)
             // The glasses shut down or restart on their own.
             GlassesShortcut.SHUT_DOWN, GlassesShortcut.RESTART -> Unit
+            GlassesShortcut.TELEPROMPTER -> if (app.teleprompter.state.value.live) app.teleprompter.stop() else app.teleprompter.startFromGlasses()
+            // From the glasses this arrives as 0x01/0x44 (below); a ring press switches it the same way.
+            GlassesShortcut.MEMO_MEMORY -> app.recordings.setAllDayEnabled(!app.settingsStore.settings.value.allDayEnabled)
             null -> Log.i("OpenMemoShortcut", "shortcut $id not handled by OpenMemo")
         }
     }
