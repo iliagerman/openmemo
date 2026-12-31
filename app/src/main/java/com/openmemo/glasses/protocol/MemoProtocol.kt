@@ -242,18 +242,20 @@ object MemoProtocol {
     /** Select a built-in Home card independently of its place in the visible order (stock 1.0.4.83). */
     fun setDashboardCards(layout: DashboardLayout) = DataPackage(
         SVC_DASHBOARD, 0x07, listOf(
-            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.wireOrder()).toString())
+            TlvField.int8(layout.wireId(layout.selected)), TlvField.json("[]"), TlvField.json(JSONArray(layout.wireOrder()).toString())
         )
     )
 
     /**
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
-     *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
-     *           "No schedule for the coming week". Events sent as 10 don't show on firmware 1.0.4.127.
+     *   TLV[0]: INT8 card id: the Calendar card as the dashboard lists it, 11 Detailed or 10 Compact
+     *           ([DashboardLayout.wireId]); an empty list shows "No schedule for the coming week".
      *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": the time as shown, e.g. "13:51 – 14:51", "c": location}.
      *   As the official app sends it (HCI capture, 1.0.4.127); the glasses print `ts` under the title as it is.
      */
-    fun pushCalendarEvents(events: List<CalendarEventPayload>, reply: Boolean = false): DataPackage {
+    fun pushCalendarEvents(
+        events: List<CalendarEventPayload>, reply: Boolean = false, card: Int = DashboardCard.CALENDAR.id
+    ): DataPackage {
         val arr = JSONArray()
         for (ev in events.take(15)) {
             arr.put(JSONObject().apply {
@@ -263,13 +265,12 @@ object MemoProtocol {
                 put("c", ev.location)
             })
         }
-        val slotType = DashboardCard.CALENDAR.id
         // Opening the card on the glasses asks for its events (0x02/0x10 [11, 15]); the answer is the same list
         // as 0x02/0x11 (HCI capture of the official app). Without it the glasses say "Loading timed out".
         return DataPackage(
             SVC_DASHBOARD,
             if (reply) 0x11 else 0x08,
-            listOf(TlvField.int8(slotType), TlvField.json(arr.toString()))
+            listOf(TlvField.int8(card), TlvField.json(arr.toString()))
         )
     }
 

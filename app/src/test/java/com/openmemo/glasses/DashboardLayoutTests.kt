@@ -31,6 +31,17 @@ class DashboardLayoutTests {
         assertEquals(DashboardLayout(CALENDAR, listOf(NEWS, CALENDAR)), DashboardLayout.fromJson("""{"selected":10,"order":[6,10]}"""))
     }
 
+    @Test fun compactCalendarGoesAs10_asTheOfficialAppSendsIt() {
+        // Compact [2,10,8,12,14], Detailed [2,11,8,12,14], events under the same id (HCI capture, firmware 1.0.4.127).
+        val compact = DashboardLayout(CALENDAR, listOf(NOTIFICATIONS, CALENDAR, IDEA_NOTES, MEDIA), calendarCompact = true)
+        val cards = MemoProtocol.setDashboardCards(compact)
+        assertEquals(10, cards.bodyFields.first().asUint8())
+        assertEquals("[2,10,8,12,14]", cards.bodyFields.last().asUtf8())
+        assertEquals(10, MemoProtocol.pushCalendarEvents(emptyList(), card = compact.wireId(CALENDAR)).bodyFields.first().asUint8())
+        assertEquals(11, compact.copy(calendarCompact = false).wireId(CALENDAR))
+        assertEquals(compact, DashboardLayout.fromJson(compact.toJson()))
+    }
+
     @Test fun movingAndHidingCardsKeepsAValidIndependentSelection() {
         val start = DashboardLayout(CALENDAR, listOf(NEWS, CALENDAR, STOCKS, NOTIFICATIONS))
         val moved = start.move(STOCKS, -1)

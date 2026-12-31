@@ -87,6 +87,7 @@ internal fun QuickMenuSettings(app: OpenMemoApp, link: GlassesStatus) {
 @Composable
 internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: DashboardLayout) {
     val apply = rememberGlassesApply(app)
+    val scope = rememberCoroutineScope()
     // Each change goes to the glasses at once, as in the official app.
     fun edit(layout: DashboardLayout) {
         app.settingsStore.update { it.copy(dashboardDraft = layout) }
@@ -108,6 +109,15 @@ internal fun DashboardSettings(app: OpenMemoApp, connected: Boolean, draft: Dash
                 }
                 Switch(checked = index >= 0, enabled = connected && (if (index >= 0) draft.order.size > 1 else draft.order.size < 4),
                     onCheckedChange = { show -> edit(if (show) draft.show(card) else draft.hide(card)) })
+            }
+        }
+        if (DashboardCard.CALENDAR in draft.order) {
+            RowDivider()
+            ChoiceRow("Calendar card", listOf(false, true), draft.calendarCompact,
+                { if (it) "Compact" else "Detailed" }, enabled = connected) { compact ->
+                edit(draft.copy(calendarCompact = compact))
+                // The card's id changed with it: fill it again, as the official app does.
+                scope.launch { app.calendarSync.syncToGlasses() }
             }
         }
         RowDivider()

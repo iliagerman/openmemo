@@ -248,7 +248,7 @@ class GlassesForegroundService : Service() {
                     is GlassesEvent.ShortcutPressed -> handleShortcut(app, event.shortcutId)
                     // The Calendar card was opened on the glasses: answer with its events, or it times out.
                     is GlassesEvent.CardDataRequest -> when (event.card) {
-                        DashboardCard.CALENDAR.id -> scope.launch { app.calendarSync.syncToGlasses(reply = true) }
+                        DashboardCard.CALENDAR.id, DashboardCard.CALENDAR_COMPACT_ID -> scope.launch { app.calendarSync.syncToGlasses(reply = true) }
                         DashboardCard.TODO.id -> scope.launch { app.todoSync.syncToGlasses(reply = true) }
                     }
                     is GlassesEvent.CardItemDone -> if (event.card == DashboardCard.TODO.id) {

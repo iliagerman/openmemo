@@ -11,6 +11,7 @@ import com.openmemo.glasses.bluetooth.GlassesTransport
 import com.openmemo.glasses.data.SettingsStore
 import com.openmemo.glasses.protocol.CalendarEventPayload
 import com.openmemo.glasses.protocol.HebrewGlyphEngine
+import com.openmemo.glasses.protocol.DashboardCard
 import com.openmemo.glasses.protocol.MemoProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,7 +146,7 @@ class CalendarSyncManager(
 
         val payloads = glassesCalendarPayloads(events) { HebrewGlyphEngine.shapeForGlasses(it, cfg.visualRtlOrder) }
 
-        val resp = transport.sendAckTracked(MemoProtocol.pushCalendarEvents(payloads, reply), waitAck = true, timeoutMs = 2000L)
+        val resp = transport.sendAckTracked(MemoProtocol.pushCalendarEvents(payloads, reply, cfg.dashboardDraft.wireId(DashboardCard.CALENDAR)), waitAck = true, timeoutMs = 2000L)
         val ok = resp != null
         val stamp = hmFmt.format(Date())
         _state.value = _state.value.copy(
