@@ -13,7 +13,9 @@ data class AiReply(
     val text: String?,
     val audioUrl: String?,
     val transcript: String?,
-    val expiresAtMs: Long?
+    val expiresAtMs: Long?,
+    /** True for an in-app agent's answer: [text] is read aloud with the voice from Agent Settings. */
+    val speak: Boolean = false
 ) {
     val hasText: Boolean get() = !text.isNullOrBlank()
     val hasVoice: Boolean get() = !audioUrl.isNullOrBlank()

@@ -13,10 +13,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.Visibility
@@ -41,10 +43,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.data.AiBrain
+import com.openmemo.glasses.data.AnswerVoice
+import com.openmemo.glasses.ai.SpokenAnswers
+import com.openmemo.glasses.data.KeySlot
+import com.openmemo.glasses.data.AppLanguage
+import com.openmemo.glasses.data.AppSettings
 import com.openmemo.glasses.data.SpeechProvider
 import com.openmemo.glasses.bluetooth.ConnectionState
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +66,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.Dispatchers
 import com.openmemo.glasses.data.AppTab
+import com.openmemo.glasses.data.BarLayout
+import com.openmemo.glasses.data.withBar
 import androidx.compose.runtime.key
 import com.openmemo.glasses.data.LongPressAction
 import com.openmemo.glasses.protocol.DataPackage
@@ -73,7 +82,8 @@ enum class SettingsPage(val title: String) {
     STORAGE("Storage"),
     RING_REMOTE("Ring remote"),
     GLASSES("Glasses"),
-    AI_SERVICE("AI service"),
+    LANGUAGE("System Language"),
+    AI_SERVICE("Agent Settings"),
     RECORDINGS("Recordings"),
     WHISPER_MODELS("Transcription models"),
     NOTIFICATIONS("Notifications"),
@@ -100,6 +110,7 @@ fun SettingsPageScreen(app: OpenMemoApp, page: SettingsPage, onOpen: (SettingsPa
                 SettingsPage.STORAGE -> StorageSettings(app)
                 SettingsPage.RING_REMOTE -> RingRemoteSettings()
                 SettingsPage.GLASSES -> GlassesSettings(app)
+                SettingsPage.LANGUAGE -> LanguageSettings(app)
                 SettingsPage.AI_SERVICE -> AiServiceSettings(app)
                 SettingsPage.RECORDINGS -> RecordingSettings(app, onOpen)
                 SettingsPage.WHISPER_MODELS -> WhisperModelsScreen(app)
@@ -115,7 +126,9 @@ fun SettingsPageScreen(app: OpenMemoApp, page: SettingsPage, onOpen: (SettingsPa
 @Composable
 private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     GroupCard {
-        NavRow("Glasses", "Shortcuts panel, temple button, display", Icons.Default.Visibility) { onOpen(SettingsPage.GLASSES) }
+        NavRow("Glasses", "Pairing, temple button, wake word", Icons.Default.Visibility) { onOpen(SettingsPage.GLASSES) }
+        RowDivider()
+        NavRow("System Language", "Glasses, app, listening and recordings", Icons.Default.Language) { onOpen(SettingsPage.LANGUAGE) }
         RowDivider()
         NavRow("About me", "Who you are, work, family, people, places", Icons.Default.Person) { onOpen(SettingsPage.ABOUT_ME) }
         RowDivider()
@@ -123,7 +136,7 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("Ring remote", "Map a Bluetooth ring's buttons", Icons.Default.Build) { onOpen(SettingsPage.RING_REMOTE) }
         RowDivider()
-        NavRow("AI service", "Server address, key, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
+        NavRow("Agent Settings", "Who answers, keys, voice", Icons.Default.AutoAwesome) { onOpen(SettingsPage.AI_SERVICE) }
         RowDivider()
         NavRow("Recordings", "Microphone, uploads", Icons.Default.FiberManualRecord) { onOpen(SettingsPage.RECORDINGS) }
         RowDivider()
@@ -131,40 +144,11 @@ private fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         RowDivider()
         NavRow("App layout", "Tabs, order, start page", Icons.Default.ViewQuilt) { onOpen(SettingsPage.APP_LAYOUT) }
         RowDivider()
-        NavRow("Advanced", "Hebrew glyphs, packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
+        NavRow("Advanced", "Packet log, protocol lab", Icons.Default.Build) { onOpen(SettingsPage.ADVANCED) }
     }
 }
 
 /** Sends a setting to the glasses and reports whether the glasses acknowledged it. */
-private class GlassesApply(private val app: OpenMemoApp, private val scope: CoroutineScope) {
-    var result by mutableStateOf<String?>(null)
-
-    fun send(pkg: DataPackage) {
-        scope.launch {
-            result = "Sending…"
-            val ack = app.transport.sendAckTracked(pkg, waitAck = true, timeoutMs = 3000L)
-            result = settingReply(ack)
-        }
-    }
-}
-
-@Composable
-private fun rememberGlassesApply(app: OpenMemoApp): GlassesApply {
-    val scope = rememberCoroutineScope()
-    return remember { GlassesApply(app, scope) }
-}
-
-@Composable
-private fun ApplyResult(apply: GlassesApply) {
-    val text = apply.result ?: return
-    val color = when {
-        text.startsWith("Acknowledged") -> Accent
-        text == "Sending…" -> TextMuted
-        else -> WarnAmber
-    }
-    Text(text, color = color, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-}
-
 private data class KnownDevice(val mac: String, val name: String, val connected: Boolean)
 
 /** Second device for audio (e.g. a laptop) next to the phone, and the devices the glasses remember. */
@@ -270,14 +254,9 @@ private fun PairingSettings(app: OpenMemoApp) {
 @Composable
 private fun GlassesSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
-    val link by app.transport.status.collectAsState()
-    val displayApply = rememberGlassesApply(app)
+    val apply = rememberGlassesApply(app)
 
     PairingSettings(app)
-    key(link.state, link.deviceAddress) {
-        QuickMenuSettings(app, link)
-        DashboardSettings(app, link.state == ConnectionState.CONNECTED, s.dashboardDraft)
-    }
 
     SectionLabel("Temple button")
     GroupCard {
@@ -290,68 +269,28 @@ private fun GlassesSettings(app: OpenMemoApp) {
         )
     }
 
-    SectionLabel("Display")
-    GroupCard {
-        SwitchRow("Wake on head-up", s.headUpWake) { v ->
-            app.settingsStore.update { it.copy(headUpWake = v) }
-            displayApply.send(MemoProtocol.setHeadUpWake(v))
-        }
-        RowDivider()
-        SwitchRow("Wear detection", s.wearDetection) { v ->
-            app.settingsStore.update { it.copy(wearDetection = v) }
-            displayApply.send(MemoProtocol.setWearDetection(v))
-        }
-        RowDivider()
-        ChoiceRow("Clock style", listOf(1, 2, 3), s.dashboardTimeStyle, label = { listOf("Minimal", "Standard", "Detailed")[it - 1] }) { v ->
-            app.settingsStore.update { it.copy(dashboardTimeStyle = v) }
-            displayApply.send(MemoProtocol.setDashboardTimeStyle(v))
-        }
-        RowDivider()
-        DisplaySliders(app)
-        ApplyResult(displayApply)
-    }
-
     SectionLabel("Other")
     GroupCard {
+        SwitchRow("Wear detection", s.wearDetection) { v ->
+            app.settingsStore.update { it.copy(wearDetection = v) }
+            apply.send(MemoProtocol.setWearDetection(v))
+        }
+        RowDivider()
         SwitchRow("Glasses wake word", s.kwsWakeup) { v ->
             app.settingsStore.update { it.copy(kwsWakeup = v) }
-            displayApply.send(MemoProtocol.setKwsWakeupEnabled(v))
+            apply.send(MemoProtocol.setKwsWakeupEnabled(v))
         }
         RowDivider()
         SwitchRow("Sync phone calendar on connect", s.calendarSyncEnabled) { v ->
             app.settingsStore.update { it.copy(calendarSyncEnabled = v) }
         }
+        ApplyResult(apply)
     }
-}
-
-@Composable
-private fun DisplaySliders(app: OpenMemoApp) {
-    val s by app.settingsStore.settings.collectAsState()
-    val scope = rememberCoroutineScope()
-    val control = remember { DeviceDisplayControl(app, scope) }
-    Text("Changes apply on the glasses as you move the slider.", color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    SwitchRow("Auto brightness", s.autoBrightness) { v ->
-        app.settingsStore.update { it.copy(autoBrightness = v) }
-        control.send(MemoProtocol.setAutoBrightness(v))
-    }
-    if (!s.autoBrightness) {
-        SliderRow("Brightness", s.deviceBrightness, 1..10) { v ->
-            app.settingsStore.update { it.copy(deviceBrightness = v) }
-            control.send(MemoProtocol.setDeviceBrightness(v))
-        }
-    }
-    SliderRow("Image height", s.screenHeight, 0..8) { v ->
-        app.settingsStore.update { it.copy(screenHeight = v) }
-        control.send(MemoProtocol.setScreenHeight(v))
-    }
-    SliderRow("Image distance (${"%.1f".format(1 + 0.5 * s.screenDistance)} m)", s.screenDistance, 0..8) { v ->
-        app.settingsStore.update { it.copy(screenDistance = v) }
-        control.send(MemoProtocol.setScreenDistance(v))
-    }
-    ChoiceRow("Screen stays on", listOf(5, 10, 15, 20), s.screenOnTimeSec, label = { "$it s" }) { v ->
-        app.settingsStore.update { it.copy(screenOnTimeSec = v) }
-        control.send(MemoProtocol.setScreenOnTime(v))
-    }
+    TodoCardSettings(app)
+    Text(
+        "Quick Launch, the clock, the Home cards and the display are on the Device tab.",
+        color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+    )
 }
 
 @Composable
@@ -360,8 +299,33 @@ private fun AiServiceSettings(app: OpenMemoApp) {
     val link by app.aiClient.status.collectAsState()
     var url by remember { mutableStateOf(s.aiServiceUrl) }
     var key by remember { mutableStateOf("") }
-    val hasKey = remember(link) { app.secretStore.aiApiKey.isNotEmpty() }
+    var savedTick by remember { mutableStateOf(0) }
+    val hasKey = remember(link, savedTick) { app.secretStore.aiApiKey.isNotEmpty() }
 
+    GroupCard {
+        ChoiceRow("Who answers", AiBrain.entries, s.aiBrain, label = { it.label }) { v ->
+            app.settingsStore.update { it.copy(aiBrain = v) }
+            app.directAi.forget()
+        }
+        Text(
+            when (s.aiBrain) {
+                AiBrain.SERVICE -> "Your own server speaking OpenMemo's WebSocket protocol (/openmemo/v1)."
+                AiBrain.OPENAI -> "Any server with an OpenAI-compatible /v1/chat/completions: llama.cpp, vLLM, Ollama, OpenAI…"
+                AiBrain.CLAUDE, AiBrain.GEMINI -> "${s.aiBrain.label} answers straight from the phone with your own API key."
+            },
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+        )
+    }
+    if (s.aiBrain != AiBrain.SERVICE) InAppAgentSettings(app, s.aiBrain)
+
+    if (s.aiBrain == AiBrain.SERVICE) SectionLabel("My AI service")
+    else {
+        SectionLabel("Extended features")
+        Text(
+            "Uploads and proactive messages, through your own AI service (WebSocket). Optional.",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+        )
+    }
     GroupCard {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -374,9 +338,13 @@ private fun AiServiceSettings(app: OpenMemoApp) {
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(if (hasKey) "API key (saved, type to replace)" else "API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.fillMaxWidth()
         )
+        SameKeyAs(app, KeySlot.AI_SERVICE, savedTick) {
+            savedTick++
+            app.aiClient.restart()
+        }
         val urlValid = url.isEmpty() || url.startsWith("wss://") || url.startsWith("ws://")
         if (!urlValid) Text("Address must start with wss://", color = DangerRed, fontSize = 12.sp)
         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -394,9 +362,10 @@ private fun AiServiceSettings(app: OpenMemoApp) {
 
     SectionLabel("Replies")
     GroupCard {
-        ChoiceRow("Speech language", listOf("he-IL", "en-US"), s.aiLanguage, label = { if (it == "he-IL") "Hebrew" else "English" }) { v ->
-            app.settingsStore.update { it.copy(aiLanguage = v) }
-        }
+        ChoiceRow(
+            "Speech language", AppSettings.speechTags + AppSettings.MIXED_SPEECH, s.aiLanguage,
+            label = { tag -> AppLanguage.entries.firstOrNull { it.speechTag == tag }?.label ?: "Mixed" }
+        ) { v -> app.settingsStore.update { it.copy(aiLanguage = v) } }
         RowDivider()
         SwitchRow("Play voice replies in glasses", s.aiPlayVoice) { v -> app.settingsStore.update { it.copy(aiPlayVoice = v) } }
         RowDivider()
@@ -406,10 +375,244 @@ private fun AiServiceSettings(app: OpenMemoApp) {
         RowDivider()
         SwitchRow("Allow proactive messages", s.aiAllowProactive) { v -> app.settingsStore.update { it.copy(aiAllowProactive = v) } }
     }
+    if (s.aiBrain != AiBrain.SERVICE) AnswerVoiceSettings(app)
     SectionLabel("Speech to text")
     SpeechProviderSettings(app)
     SectionLabel("Voice commands")
     CommandMatcherSettings(app)
+}
+
+/**
+ * Address, model and key of an in-app agent ([brain] is not SERVICE). Keys are kept in SecretStore (Android
+ * Keystore), one per provider. Save & test asks the agent a short question and shows what came back.
+ */
+@Composable
+private fun InAppAgentSettings(app: OpenMemoApp, brain: AiBrain) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    var savedTick by remember { mutableStateOf(0) }
+    var url by remember(brain) { mutableStateOf(s.openAiUrl) }
+    var model by remember(brain) {
+        mutableStateOf(when (brain) { AiBrain.CLAUDE -> s.claudeModel; AiBrain.GEMINI -> s.geminiModel; else -> s.openAiModel })
+    }
+    var key by remember(brain) { mutableStateOf("") }
+    var result by remember(brain) { mutableStateOf("") }
+    var testing by remember(brain) { mutableStateOf(false) }
+    val hasKey = remember(brain, savedTick) { app.secretStore.llmApiKey(brain).isNotEmpty() }
+    val isOpenAi = brain == AiBrain.OPENAI
+    val urlValid = !isOpenAi || url.startsWith("https://") || url.startsWith("http://")
+
+    SectionLabel(brain.label)
+    GroupCard {
+        Spacer(Modifier.height(8.dp))
+        if (isOpenAi) {
+            OutlinedTextField(
+                value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                label = { Text("Server address (https://…/v1)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (url.isNotEmpty() && !urlValid) Text("Address must start with https://", color = DangerRed, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+        }
+        OutlinedTextField(
+            value = model, onValueChange = { model = it.trim() }, singleLine = true,
+            label = { Text("Model") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = key, onValueChange = { key = it }, singleLine = true,
+            label = { Text(if (hasKey) "API key (saved, type to replace)" else if (isOpenAi) "API key (if the server needs one)" else "API key") },
+            visualTransformation = SavedSecretMask(hasKey),
+            modifier = Modifier.fillMaxWidth()
+        )
+        SameKeyAs(app, KeySlot.of(brain), savedTick) { savedTick++ }
+        if (isOpenAi) {
+            ChoiceRow(
+                "Thinking", listOf("", "none", "low", "medium", "high"), s.openAiReasoningEffort,
+                label = { if (it.isEmpty()) "Server default" else it },
+                subtitle = "\"none\" answers fastest"
+            ) { v -> app.settingsStore.update { it.copy(openAiReasoningEffort = v) } }
+        }
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (hasKey) "Key saved on this phone" else "No key yet", color = TextMuted, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Button(enabled = model.isNotBlank() && urlValid && !testing, onClick = {
+                app.settingsStore.update {
+                    when (brain) {
+                        AiBrain.CLAUDE -> it.copy(claudeModel = model)
+                        AiBrain.GEMINI -> it.copy(geminiModel = model)
+                        else -> it.copy(openAiUrl = url, openAiModel = model)
+                    }
+                }
+                if (key.isNotBlank()) app.secretStore.setLlmApiKey(brain, key)
+                key = ""
+                savedTick++
+                testing = true
+                result = "Asking ${brain.label}…"
+                scope.launch {
+                    result = runCatching { app.directAi.ask("Say hello in five words or fewer.") }
+                        .fold({ "✓ $it" }, { "✗ ${it.message}" })
+                    app.directAi.forget() // the test isn't part of the conversation
+                    testing = false
+                }
+            }) { Text("Save & test") }
+        }
+        if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+    }
+}
+
+/**
+ * Who reads an in-app agent's answers aloud: off, the phone's text-to-speech or an OpenAI-compatible speech
+ * server. The AI service makes its own audio, so this is only shown for in-app agents.
+ */
+@Composable
+private fun AnswerVoiceSettings(app: OpenMemoApp) {
+    val s by app.settingsStore.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    var savedTick by remember { mutableStateOf(0) }
+    var url by remember { mutableStateOf(s.voiceServerUrl) }
+    var model by remember { mutableStateOf(s.voiceServerModel) }
+    var voiceName by remember { mutableStateOf(s.voiceServerVoice) }
+    var key by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val hasKey = remember(savedTick) { app.secretStore.voiceApiKey.isNotEmpty() }
+    val isServer = s.answerVoice == AnswerVoice.SERVER
+    val urlValid = !isServer || url.startsWith("https://") || url.startsWith("http://")
+    // The voices the server lists, if it has /v1/audio/voices; asked again when the address or key changes.
+    var voices by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(isServer, url, savedTick) {
+        voices = emptyList()
+        if (!isServer || url.isBlank() || !urlValid) return@LaunchedEffect
+        delay(600) // while the address is being typed
+        voices = SpokenAnswers.listVoices(url, app.secretStore.voiceApiKey)
+    }
+
+    SectionLabel("Voice")
+    GroupCard {
+        ChoiceRow("Read answers aloud", AnswerVoice.entries, s.answerVoice, label = { it.label }) { v ->
+            app.settingsStore.update { it.copy(answerVoice = v) }
+            result = ""
+        }
+        Text(
+            when (s.answerVoice) {
+                AnswerVoice.OFF -> "Answers only show as text."
+                AnswerVoice.PHONE -> "Android's text-to-speech (Google's, SherpaTTS…). Free and offline."
+                AnswerVoice.SERVER -> "Any server with an OpenAI-compatible /v1/audio/speech: OpenAI, Kokoro… Pick a voice that speaks your answer language."
+            } + if (s.answerVoice != AnswerVoice.OFF && !s.aiPlayVoice) " \"Play voice replies in glasses\" is off." else "",
+            color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+        )
+        if (isServer) {
+            OutlinedTextField(
+                value = url, onValueChange = { url = it.trim() }, singleLine = true,
+                label = { Text("Server address (https://…)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (url.isNotEmpty() && !urlValid) Text("Address must start with https://", color = DangerRed, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = model, onValueChange = { model = it.trim() }, singleLine = true,
+                label = { Text("Model") }, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            VoiceField(voiceName, voices) { voiceName = it }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = key, onValueChange = { key = it }, singleLine = true,
+                label = { Text(if (hasKey) "API key (saved, type to replace)" else "API key (if the server needs one)") },
+                visualTransformation = SavedSecretMask(hasKey),
+                modifier = Modifier.fillMaxWidth()
+            )
+            SameKeyAs(app, KeySlot.VOICE_SERVER, savedTick) { savedTick++ }
+        }
+        if (s.answerVoice != AnswerVoice.OFF) {
+            Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                Button(enabled = urlValid && !testing && (!isServer || url.isNotBlank()), onClick = {
+                    if (isServer) {
+                        app.settingsStore.update {
+                            it.copy(
+                                voiceServerUrl = url,
+                                voiceServerModel = model.ifEmpty { SpokenAnswers.DEFAULT_MODEL },
+                                voiceServerVoice = voiceName.ifEmpty { SpokenAnswers.DEFAULT_VOICE }
+                            )
+                        }
+                        if (key.isNotBlank()) app.secretStore.voiceApiKey = key
+                        key = ""
+                        savedTick++
+                    }
+                    testing = true
+                    result = "Speaking…"
+                    scope.launch {
+                        val error = app.replyPlayer.testVoice(SpokenAnswers.sample(app.settingsStore.settings.value.aiAnswerLanguage))
+                        result = if (error == null) "✓ Spoken" else "✗ $error"
+                        testing = false
+                    }
+                }) { Text(if (isServer) "Save & test" else "Test") }
+            }
+            if (result.isNotEmpty()) Text(result, color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+    }
+}
+
+/**
+ * The speech server's voice: typed, or picked from [voices] when the server lists them. A typed name that
+ * isn't in the list is kept, so the list never stops anyone from using a voice the server didn't report.
+ */
+@Composable
+private fun VoiceField(value: String, voices: List<String>, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        OutlinedTextField(
+            value = value, onValueChange = { onChange(it.trim()) }, singleLine = true,
+            label = { Text("Voice") },
+            supportingText = if (voices.isEmpty()) null else {
+                { Text("${voices.size} voices on the server. Pick one or type your own.") }
+            },
+            trailingIcon = if (voices.isEmpty()) null else {
+                {
+                    IconButton(onClick = { open = true }) {
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose a voice")
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            voices.forEach { v ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(v, color = if (v == value) Accent else TextPrimary) },
+                    onClick = {
+                        onChange(v)
+                        open = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Same key as: AI server · Speech server": saves another setting's key as [target]'s with one tap, for people
+ * who use one key for several settings. Only names the settings; the keys never show. [refresh] re-reads them.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SameKeyAs(app: OpenMemoApp, target: KeySlot, refresh: Any?, onCopied: () -> Unit) {
+    val sources = remember(target, refresh) { app.secretStore.reusableKeys(target) }
+    if (sources.isEmpty()) return
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text("Same key as", color = TextMuted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterVertically))
+        sources.forEach { source ->
+            TextButton(onClick = {
+                app.secretStore.copyKey(source, target)
+                onCopied()
+            }) { Text(source.label, fontSize = 13.sp) }
+        }
+    }
 }
 
 /** OpenMemo doesn't ship EmbeddingGemma: Google requires each user to accept the Gemma terms and download it. */
@@ -460,7 +663,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
             val (line, color) = when (model.state) {
                 CommandModelState.NOT_INSTALLED -> "Off: the model isn't installed. Only the exact phrases work." to WarnAmber
                 CommandModelState.LOADING -> "Loading the model…" to TextMuted
-                CommandModelState.READY -> "On: the model decides between a command and the AI." to Accent
+                CommandModelState.READY -> "On: the model decides between a command and the AI." to OkGreen
                 CommandModelState.FAILED -> "Off: the model failed (${model.error}). Only the exact phrases work." to DangerRed
             }
             Text(line, color = color, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
@@ -502,7 +705,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
         }
     }
     Text(
-        "Turned-off actions are sent to your AI service as a question. " +
+        "Turned-off actions are sent to the AI as a question. " +
         "Exact phrases: \"next\", \"pause\", \"record meeting\"… EmbeddingGemma also understands other wording " +
             "(\"I don't like this song\") and runs fully on the phone.",
         color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)
@@ -513,6 +716,7 @@ private fun CommandMatcherSettings(app: OpenMemoApp) {
 private fun SpeechProviderSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
     var url by remember { mutableStateOf(s.speechCustomUrl) }
+    var model by remember { mutableStateOf(s.speechCustomModel) }
     var key by remember(s.speechProvider) { mutableStateOf("") }
     var savedTick by remember { mutableStateOf(0) }
     val hasKey = remember(s.speechProvider, savedTick) { app.secretStore.speechApiKey(s.speechProvider).isNotEmpty() }
@@ -529,19 +733,29 @@ private fun SpeechProviderSettings(app: OpenMemoApp) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = model, onValueChange = { model = it.trim() }, singleLine = true,
+                    label = { Text("Model") },
+                    supportingText = { Text("The name your server knows the model by. Empty = whisper-1.") },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = key, onValueChange = { key = it }, singleLine = true,
                 label = { Text(if (hasKey) "API key (saved, type to replace)" else if (s.speechProvider == SpeechProvider.CUSTOM) "API key (optional)" else "API key") },
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = SavedSecretMask(hasKey),
                 modifier = Modifier.fillMaxWidth()
             )
+            KeySlot.of(s.speechProvider)?.let { slot -> SameKeyAs(app, slot, savedTick) { savedTick++ } }
             val urlValid = s.speechProvider != SpeechProvider.CUSTOM || url.startsWith("https://") || url.startsWith("http://")
             Row(Modifier.padding(vertical = 10.dp)) {
                 Spacer(Modifier.weight(1f))
                 Button(enabled = urlValid, onClick = {
-                    app.settingsStore.update { it.copy(speechCustomUrl = url) }
+                    val chosen = model.ifEmpty { com.openmemo.glasses.ai.CloudSpeechToText.DEFAULT_CUSTOM_MODEL }
+                    model = chosen
+                    app.settingsStore.update { it.copy(speechCustomUrl = url, speechCustomModel = chosen) }
                     if (key.isNotBlank()) app.secretStore.setSpeechApiKey(s.speechProvider, key)
                     key = ""
                     savedTick++
@@ -610,10 +824,10 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
             app.settingsStore.update { it.copy(transcriptionEngine = v) }
         }
         RowDivider()
-        ChoiceRow("Language", listOf("he", "en", "auto"), s.transcriptionLanguage,
-            label = { when (it) { "he" -> "Hebrew"; "en" -> "English"; else -> "Detect" } }) { v ->
-            app.settingsStore.update { it.copy(transcriptionLanguage = v) }
-        }
+        ChoiceRow(
+            "Language", AppLanguage.entries.map { it.sttCode } + AppSettings.DETECT_LANGUAGE, s.transcriptionLanguage,
+            label = { code -> AppLanguage.entries.firstOrNull { it.sttCode == code }?.label ?: "Detect" }
+        ) { v -> app.settingsStore.update { it.copy(transcriptionLanguage = v) } }
         if (s.transcriptionEngine == TranscriptionEngine.PHONE) {
             RowDivider()
             val current = models.firstOrNull { it.id == s.transcriptionModelId }
@@ -633,7 +847,7 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
         if (s.transcriptionEngine == TranscriptionEngine.CLOUD || s.cloudForLongerThanMin > 0) {
             RowDivider()
             ChoiceRow("Cloud provider", listOf(SpeechProvider.OPENAI, SpeechProvider.ELEVENLABS, SpeechProvider.CUSTOM), s.transcriptionCloud,
-                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address: Settings → AI service → Speech to text" else null) { v ->
+                label = { it.label }, subtitle = if (s.transcriptionCloud == SpeechProvider.CUSTOM) "Server address and model: Settings → Agent Settings → Speech to text" else null) { v ->
                 app.settingsStore.update { it.copy(transcriptionCloud = v) }
             }
             if (s.transcriptionCloud != SpeechProvider.CUSTOM) CloudKeyField(app, s.transcriptionCloud)
@@ -646,7 +860,7 @@ private fun TranscriptionSettings(app: OpenMemoApp, onOpen: (SettingsPage) -> Un
 }
 
 /**
- * API key for a cloud speech provider (shared with Settings → AI service → Speech to text), with a live
+ * API key for a cloud speech provider (shared with Settings → Agent Settings → Speech to text), with a live
  * check that the provider accepts it. Saving a working key retries the parts that waited for it.
  */
 @Composable
@@ -670,7 +884,7 @@ private fun CloudKeyField(app: OpenMemoApp, provider: SpeechProvider) {
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(if (hasKey) "${provider.label} API key (saved, type to replace)" else "${provider.label} API key") },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = SavedSecretMask(hasKey),
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))
@@ -680,10 +894,11 @@ private fun CloudKeyField(app: OpenMemoApp, provider: SpeechProvider) {
             savedTick++
         }) { Text("Save") }
     }
+    KeySlot.of(provider)?.let { slot -> SameKeyAs(app, slot, savedTick) { savedTick++ } }
     val (text, color) = when {
         !hasKey -> "No key saved yet" to TextMuted
         check == null -> "Checking the key…" to TextMuted
-        check == "" -> "Key works ✓" to Accent
+        check == "" -> "Key works ✓" to OkGreen
         else -> check!! to DangerRed
     }
     Text(text, color = color, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
@@ -748,55 +963,49 @@ private fun WhisperModelsScreen(app: OpenMemoApp) {
 @Composable
 private fun AppLayoutSettings(app: OpenMemoApp) {
     val s by app.settingsStore.settings.collectAsState()
+    val startChoices = listOf(AppTab.HOME) + s.barApps.mapNotNull { id -> BarLayout.MOVABLE_TABS.firstOrNull { it.name == id } } + AppTab.MORE
     GroupCard {
-        ChoiceRow("Start page", s.tabs, s.startTab, label = { it.label }, subtitle = "Opens when you launch the app") { v ->
+        ChoiceRow("Start page", startChoices, s.startTab, label = { it.label }, subtitle = "Opens when you launch the app") { v ->
             app.settingsStore.update { it.copy(startTab = v) }
         }
     }
-    SectionLabel("Bottom bar (up to 6)")
+    SectionLabel("Bottom bar (up to ${BarLayout.MAX_APPS} between Home and More)")
     GroupCard {
-        val ordered = s.tabs + AppTab.entries.filter { it !in s.tabs }
-        ordered.forEachIndexed { i, tab ->
+        val apps = movableApps()
+        val ordered = s.barApps.mapNotNull { id -> apps.firstOrNull { it.id == id } } + apps.filter { it.id !in s.barApps }
+        ordered.forEachIndexed { i, a ->
             if (i > 0) RowDivider()
-            TabLayoutRow(app, tab, s.tabs)
+            BarLayoutRow(app, a, s.barApps)
         }
     }
+    Text(
+        "Apps not in the bar are on More. On More, hold an app and drag it to or from the bar.",
+        color = TextMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+    )
 }
 
 @Composable
-private fun TabLayoutRow(app: OpenMemoApp, tab: AppTab, tabs: List<AppTab>) {
-    val shown = tab in tabs
-    val index = tabs.indexOf(tab)
-    fun save(newTabs: List<AppTab>) = app.settingsStore.update { cur ->
-        cur.copy(tabs = newTabs, startTab = if (cur.startTab in newTabs) cur.startTab else AppTab.HOME)
-    }
-    SettingRow(tab.label, if (tab == AppTab.HOME) "Always shown" else null) {
-        if (shown && index > 1) IconButton(onClick = { save(tabs.toMutableList().apply { add(index - 1, removeAt(index)) }) }) {
+private fun BarLayoutRow(app: OpenMemoApp, item: BarApp, bar: List<String>) {
+    val index = bar.indexOf(item.id)
+    fun save(newBar: List<String>) = app.settingsStore.update { it.withBar(newBar) }
+    SettingRow(item.label, item.plugin?.subtitle, icon = item.icon) {
+        if (index > 0) IconButton(onClick = { save(BarLayout.move(bar, item.id, -1)) }) {
             Icon(Icons.Default.ArrowUpward, "Move up", tint = TextMuted)
         }
-        if (shown && index in 1 until tabs.lastIndex) IconButton(onClick = { save(tabs.toMutableList().apply { add(index + 1, removeAt(index)) }) }) {
+        if (index in 0 until bar.lastIndex) IconButton(onClick = { save(BarLayout.move(bar, item.id, 1)) }) {
             Icon(Icons.Default.ArrowDownward, "Move down", tint = TextMuted)
         }
-        if (tab != AppTab.HOME) {
-            Switch(
-                checked = shown,
-                enabled = shown || tabs.size < 6,
-                onCheckedChange = { on -> save(if (on) tabs + tab else tabs - tab) }
-            )
-        }
+        Switch(
+            checked = index >= 0,
+            enabled = index >= 0 || bar.size < BarLayout.MAX_APPS,
+            onCheckedChange = { on -> save(if (on) BarLayout.add(bar, item.id) else BarLayout.remove(bar, item.id)) }
+        )
     }
 }
 
 @Composable
 private fun AdvancedSettings(app: OpenMemoApp) {
-    val s by app.settingsStore.settings.collectAsState()
     val logs by app.transport.packetLogs.collectAsState()
-    SectionLabel("Hebrew on glasses")
-    GroupCard {
-        SwitchRow("Upload Hebrew glyphs on connect", s.autoUploadHebrewGlyphs) { v -> app.settingsStore.update { it.copy(autoUploadHebrewGlyphs = v) } }
-        RowDivider()
-        SwitchRow("Visual RTL shaping", s.visualRtlOrder) { v -> app.settingsStore.update { it.copy(visualRtlOrder = v) } }
-    }
     SectionLabel("Glasses")
     GroupCard {
         SettingRow("Native recorder on glasses", "Recordings stay in the official MemoMind app; OpenMemo can't download them") {

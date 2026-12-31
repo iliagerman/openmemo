@@ -106,7 +106,7 @@ private fun OwnGoogleAppSettings(app: OpenMemoApp) {
                 modifier = Modifier.fillMaxWidth())
             androidx.compose.material3.OutlinedTextField(secret, { secret = it }, singleLine = true,
                 label = { Text(if (st.configured) "Client secret (saved, type to replace)" else "Client secret") },
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                visualTransformation = SavedSecretMask(st.configured), modifier = Modifier.fillMaxWidth())
             st.error?.let { Text(it, color = DangerRed, fontSize = 12.sp) }
             androidx.compose.foundation.layout.Row {
                 if (st.configured) TextButton(onClick = { own.clear(); id = "" }) { Text("Use OpenMemo's", color = TextMuted) }

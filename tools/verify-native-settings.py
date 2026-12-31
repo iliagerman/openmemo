@@ -65,15 +65,15 @@ if __name__ == '__main__':
     check_card_names()
     fields = fields_from_android_vector()
     kv = {0x4500: struct.pack('<I', 2)}
-    assert apply_and_restore(fields, kv, 2) == (10, [6, 10, 4, 2])
+    assert apply_and_restore(fields, kv, 2) == (11, [6, 11, 4, 2])
     # Same selection, different order: an order-only edit must not reset the wake card.
     assert apply_and_restore(fields[:2] + [(5, b'[4,2,10,6]')], kv, 10) == (10, [4, 2, 10, 6])
     prior = 10
-    for card in (2, 4, 6, 8, 9, 10, 12):
+    for card in (2, 4, 6, 8, 9, 10, 11, 12):
         assert apply_and_restore([(8, bytes([card])), (5, b'[]'), (5, json.dumps([card]).encode())], kv, prior) == (card, [card])
         prior = card
     # The Android fixture includes all 41 fields. Only the slot value was sourced from the KV fixture.
     panel = {}
     stock.write_slots(b'[1,4,3]', panel)
     assert stock.status_string(panel) == (fixtures / 'stock-status.json').read_bytes()
-    print('PASS: launcher card IDs; Android frame to native settings; order-only edit; seven single-card layouts; default Quick Menu readback. Simulated storage only.')
+    print('PASS: launcher card IDs; Android frame to native settings; order-only edit; eight single-card layouts; default Quick Menu readback. Simulated storage only.')

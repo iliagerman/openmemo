@@ -202,13 +202,14 @@ class TranscriptionManager(
     private fun cloud(id: String, parts: List<File>, provider: SpeechProvider, language: String): String {
         val s = settingsStore.settings.value
         val key = secrets.speechApiKey(provider)
-        check(provider == SpeechProvider.CUSTOM || key.isNotEmpty()) { "Add your ${provider.label} key in Settings → AI service → Speech to text" }
-        check(provider != SpeechProvider.CUSTOM || s.speechCustomUrl.isNotBlank()) { "Set the custom server address in Settings → AI service → Speech to text" }
+        check(provider == SpeechProvider.CUSTOM || key.isNotEmpty()) { "Add your ${provider.label} key in Settings → Agent Settings → Speech to text" }
+        check(provider != SpeechProvider.CUSTOM || s.speechCustomUrl.isNotBlank()) { "Set the custom server address in Settings → Agent Settings → Speech to text" }
         return parts.mapIndexed { i, part ->
             setStatus(id, "Sending part ${i + 1}/${parts.size} to ${provider.label}…")
             val text = CloudSpeechToText.transcribe(
                 provider, s.speechCustomUrl, key, language, part.readBytes(),
-                fileName = part.name, mime = com.openmemo.glasses.service.RecordingManager.audioMimeType(part), openAiModel = "gpt-4o-transcribe"
+                fileName = part.name, mime = com.openmemo.glasses.service.RecordingManager.audioMimeType(part), openAiModel = "gpt-4o-transcribe",
+                customModel = s.speechCustomModel
             )
             if (parts.size > 1) "— Part ${i + 1} —\n$text\n" else text
         }.joinToString("\n")
