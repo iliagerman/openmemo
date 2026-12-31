@@ -72,6 +72,23 @@ class NewsTests {
     }
 
     @Test
+    fun readItemsAreRememberedNewestLastAndCapped() {
+        val state = NewsState(enabledIds = emptySet(), customSources = emptyList())
+        val read = state.withRead("a", true).withRead("b", true).withRead("a", true)
+        assertEquals(listOf("b", "a"), read.read)
+        assertEquals(listOf("a"), read.withRead("b", false).read)
+        val full = (1..NewsState.MAX_READ + 5).fold(state) { s, i -> s.withRead("k$i", true) }
+        assertEquals(NewsState.MAX_READ, full.read.size)
+        assertEquals("k${NewsState.MAX_READ + 5}", full.read.last())
+    }
+
+    @Test
+    fun anItemWithoutALinkIsKnownBySourceAndTitle() {
+        assertEquals("https://x/1", NewsItem("T", "S", "https://x/1", 0).key)
+        assertEquals("S|T", NewsItem("T", "S", "", 0).key)
+    }
+
+    @Test
     fun mixTakesTurnsBetweenSources() {
         val busy = (1..10).map { NewsItem("busy $it", "A", "", 100L + it) }
         val quiet = listOf(NewsItem("quiet", "B", "", 50L))

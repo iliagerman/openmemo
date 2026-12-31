@@ -14,7 +14,10 @@ import javax.xml.parsers.DocumentBuilderFactory
 data class NewsItem(
     val title: String, val source: String, val link: String, val publishedSec: Long, val summary: String = "",
     val audioUrl: String = "", val durationSec: Long = 0
-)
+) {
+    /** Names the item for its read state: its link, or its source and title when it has none. */
+    val key get() = link.ifEmpty { "$source|$title" }
+}
 
 /** Reads RSS 2.0 (<item>) and Atom (<entry>) feeds. */
 object RssParser {

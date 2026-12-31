@@ -28,6 +28,8 @@ data class NewsState(
     val collapsed: Set<String> = emptySet(),
     /** Sources whose items carried audio when last fetched: the podcasts the Media page lists. */
     val podcastIds: Set<String> = emptySet(),
+    /** Read items' [NewsItem.key]s, oldest first. */
+    val read: List<String> = emptyList(),
     val headlines: List<NewsItem> = emptyList(),
     val status: String = ""
 ) {
@@ -76,8 +78,17 @@ data class NewsState(
         return next
     }
 
+    /** Marks an item read or unread; only the last [MAX_READ] read items are kept. */
+    fun withRead(key: String, isRead: Boolean) =
+        copy(read = if (isRead) (read - key + key).takeLast(MAX_READ) else read - key)
+
     fun toggledCollapsed(categoryId: String) =
         copy(collapsed = if (categoryId in collapsed) collapsed - categoryId else collapsed + categoryId)
+
+    companion object {
+        /** Enough to cover every feed's recent items without growing for ever. */
+        const val MAX_READ = 1000
+    }
 
     /** Takes a source off the list: one of the user's own is forgotten, a built-in one is hidden. */
     fun without(id: String) = copy(
@@ -110,6 +121,7 @@ class NewsFeed(context: Context) {
     fun removeCategory(id: String) = save(_state.value.withoutCategory(id))
     fun move(sourceId: String, categoryId: String) = save(_state.value.moved(sourceId, categoryId))
     fun toggleCollapsed(id: String) = save(_state.value.toggledCollapsed(id))
+    fun setRead(item: NewsItem, isRead: Boolean) = save(_state.value.withRead(item.key, isRead))
 
     /** Adds an OPML file's feeds; returns how many were new. */
     fun importOpml(input: java.io.InputStream): Int {
@@ -172,7 +184,8 @@ class NewsFeed(context: Context) {
         return NewsState(
             enabled, custom, prefs.getStringSet("removed", null) ?: emptySet(),
             categories, placement, prefs.getStringSet("collapsed", null) ?: emptySet(),
-            prefs.getStringSet("podcasts", null) ?: emptySet()
+            prefs.getStringSet("podcasts", null) ?: emptySet(),
+            JSONArray(prefs.getString("read", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } }
         )
     }
 
@@ -182,7 +195,8 @@ class NewsFeed(context: Context) {
         val categories = JSONArray(next.categories.map { JSONObject().put("id", it.id).put("name", it.name) })
         prefs.edit().putStringSet("enabled", next.enabledIds).putStringSet("removed", next.removedIds)
             .putString("categories", categories.toString()).putString("placement", JSONObject(next.placement as Map<*, *>).toString())
-            .putStringSet("collapsed", next.collapsed).putStringSet("podcasts", next.podcastIds).putString("custom", custom.toString()).apply()
+            .putStringSet("collapsed", next.collapsed).putStringSet("podcasts", next.podcastIds)
+            .putString("read", JSONArray(next.read).toString()).putString("custom", custom.toString()).apply()
     }
 
     companion object {

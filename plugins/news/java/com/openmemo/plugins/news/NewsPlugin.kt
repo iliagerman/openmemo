@@ -10,6 +10,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.RemoveDone
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,7 +102,10 @@ object NewsPlugin : OpenMemoPlugin {
                         NewsOnGlasses.send(app, sent, max = max, reply = true)
                     }
                     event is GlassesEvent.CardItemOpened && event.card == NewsOnGlasses.CARD ->
-                        sent.getOrNull(event.itemId - 1)?.let { NewsOnGlasses.sendDetail(app, event.kind, event.itemId, it) }
+                        sent.getOrNull(event.itemId - 1)?.let {
+                            NewsOnGlasses.sendDetail(app, event.kind, event.itemId, it)
+                            feed.setRead(it, true)
+                        }
                 }
             }
         }
@@ -131,6 +138,7 @@ object NewsPlugin : OpenMemoPlugin {
     @Composable
     override fun Screen(app: OpenMemoApp) {
         val state by feed.state.collectAsState()
+        val context = LocalContext.current
         val ui = rememberCoroutineScope()
         var busy by remember { mutableStateOf(false) }
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,9 +166,19 @@ object NewsPlugin : OpenMemoPlugin {
                 if (headlinesOpen) GroupCard {
                     state.headlines.forEachIndexed { i, item ->
                         if (i > 0) RowDivider()
-                        Column(Modifier.padding(vertical = 6.dp)) {
-                            Text(item.title, color = TextPrimary, fontSize = 13.sp)
-                            Text(item.source, color = TextMuted, fontSize = 11.sp)
+                        val read = item.key in state.read
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Tapping opens the page and counts as reading it.
+                            Column(Modifier.weight(1f).clickable(enabled = item.link.isNotEmpty()) {
+                                feed.setRead(item, true)
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.padding(vertical = 6.dp)) {
+                                Text(item.title, color = if (read) TextMuted else TextPrimary, fontSize = 13.sp)
+                                Text(if (read) "${item.source} · Read" else item.source, color = TextMuted, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = { feed.setRead(item, !read) }) {
+                                Icon(if (read) Icons.Default.RemoveDone else Icons.Default.Done, if (read) "Mark unread" else "Mark read", tint = TextMuted)
+                            }
                         }
                     }
                 }
