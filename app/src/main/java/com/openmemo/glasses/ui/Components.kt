@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -194,7 +196,8 @@ fun <T> ChoiceRow(
             onDismissRequest = { open = false },
             title = { Text(title) },
             text = {
-                Column {
+                // Long lists (Quick Launch's shortcuts) scroll instead of squeezing their last rows.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     options.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onSelect(option); open = false }.padding(vertical = 6.dp),
