@@ -46,7 +46,7 @@ internal fun PomodoroSettings(app: OpenMemoApp) {
             app.settingsStore.update { it.copy(pomodoroCycles = v) }
         }
         RowDivider()
-        SwitchRow("Focus mode", s.pomodoroFocusMode, subtitle = "As the official app's switch; takes effect at the next start.") { on ->
+        SwitchRow("Focus mode", s.pomodoroFocusMode, subtitle = "On, the timer takes the glasses' screen. Off, it runs in the background and can't be skipped or ended from the glasses. Takes effect at the next start.") { on ->
             app.settingsStore.update { it.copy(pomodoroFocusMode = on) }
         }
     }
