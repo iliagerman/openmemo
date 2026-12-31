@@ -10,10 +10,11 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * [summary] is the item's description as plain text, shown when the item is opened on the glasses; may be empty.
  * [audioUrl] is a podcast episode's audio (empty for an article), [durationSec] its length if the feed says (else 0).
+ * [content] is the fullest text the feed gives (the whole article when it carries one), as paragraphs.
  */
 data class NewsItem(
     val title: String, val source: String, val link: String, val publishedSec: Long, val summary: String = "",
-    val audioUrl: String = "", val durationSec: Long = 0
+    val audioUrl: String = "", val durationSec: Long = 0, val content: String = ""
 ) {
     /** Names the item for its read state: its link, or its source and title when it has none. */
     val key get() = link.ifEmpty { "$source|$title" }
@@ -41,7 +42,9 @@ object RssParser {
             val link = text(e, "link").ifEmpty { (e.getElementsByTagName("link").item(0) as? Element)?.getAttribute("href").orEmpty() }
             val date = listOf("pubDate", "published", "updated", "dc:date").firstNotNullOfOrNull { tag -> text(e, tag).takeIf { it.isNotEmpty() } }
             NewsItem(title, sourceName, link, date?.let(::parseDate) ?: 0L, cleanTitle(description),
-                audio(e), parseDuration(text(e, "itunes:duration")))
+                audio(e), parseDuration(text(e, "itunes:duration")),
+                // RSS carries the whole article in content:encoded, Atom in content; else the description is all there is.
+                listOf(text(e, "content:encoded"), text(e, "content"), description).map(::paragraphs).maxByOrNull { it.length }.orEmpty())
         }
     }
 
@@ -68,6 +71,11 @@ object RssParser {
         val n: Node = e.getElementsByTagName(tag).item(0) ?: return ""
         return n.textContent.orEmpty().trim()
     }
+
+    /** HTML as plain text that keeps its paragraphs, one per line: for reading an article aloud. */
+    fun paragraphs(html: String): String =
+        html.replace(Regex("(?i)<\\s*(br|/p|/div|/h[1-6]|/li|/blockquote)[^>]*>"), "\n")
+            .split("\n").map { cleanTitle(it).replace(Regex("\\s+([.,;:!?)])"), "$1") }.filter { it.isNotEmpty() }.joinToString("\n")
 
     /** Strips HTML and common entities and squeezes whitespace. */
     fun cleanTitle(raw: String): String =

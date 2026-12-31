@@ -89,6 +89,21 @@ class NewsTests {
     }
 
     @Test
+    fun keepsTheWholeArticleWhenTheFeedCarriesIt() {
+        val rss = feed("""<rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>T</title>
+            <description>Teaser.</description>
+            <content:encoded><![CDATA[<p>First <b>paragraph</b>.</p><p>Second &amp; last.</p>]]></content:encoded>
+            </item></channel></rss>""").single()
+        assertEquals("Teaser.", rss.summary)
+        assertEquals("First paragraph.\nSecond & last.", rss.content)
+        val atom = feed("""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A</title><summary>Short</summary>
+            <content type="html">&lt;p&gt;Whole article.&lt;/p&gt;&lt;p&gt;More.&lt;/p&gt;</content></entry></feed>""").single()
+        assertEquals("Whole article.\nMore.", atom.content)
+        val teaserOnly = feed("<rss><channel><item><title>T</title><description>Only this.</description></item></channel></rss>").single()
+        assertEquals("Only this.", teaserOnly.content)
+    }
+
+    @Test
     fun mixTakesTurnsBetweenSources() {
         val busy = (1..10).map { NewsItem("busy $it", "A", "", 100L + it) }
         val quiet = listOf(NewsItem("quiet", "B", "", 50L))
