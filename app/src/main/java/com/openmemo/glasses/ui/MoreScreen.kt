@@ -91,10 +91,10 @@ private fun AppTile(app: BarApp, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** A plugin opened from the bar, or from More (then with Back). */
+/** A plugin opened from the bar, or from More (then with Back). It scrolls, so a long page shows all its settings. */
 @Composable
 fun PluginPage(app: OpenMemoApp, plugin: BarApp, onBack: (() -> Unit)?) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenHeader(plugin.label, onBack = onBack)
         plugin.plugin?.Screen(app)
     }
