@@ -43,7 +43,8 @@ internal fun AppSettings.withDisplayStatus(obj: JSONObject, stock: Boolean = tru
         screenOnTimeSec = field("light_ut", "screenOnTime", 5..20) ?: screenOnTimeSec,
         autoBrightness = field("autobrt", "autoBrightness", 0..1)?.let { it == 1 } ?: autoBrightness,
         headSensitivity = (obj.opt("head_sens") as? Int)?.takeIf { stock && it in 0..4 }?.let { it + 1 } ?: headSensitivity,
-        clock24h = (obj.opt("tf") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: clock24h
+        clock24h = (obj.opt("tf") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: clock24h,
+        soundQuiet = (obj.opt("eq_mode") as? Int)?.takeIf { stock && it in 0..1 }?.let { it == 1 } ?: soundQuiet
     ).withEcoStatus(obj, stock)
 }
 

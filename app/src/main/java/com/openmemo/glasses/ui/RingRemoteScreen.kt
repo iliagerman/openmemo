@@ -73,7 +73,7 @@ fun RingRemoteSettings() {
         TextButton(onClick = { tick++ }) { Text("Refresh") }
     }
     if (device.isEmpty()) return
-    val actions = listOf(RingRemoteStore.KEEP) + GlassesShortcut.entries.map { it.id }
+    val actions = listOf(RingRemoteStore.KEEP) + GlassesShortcut.entries.filter { it.phoneActs }.map { it.id }
     val keys = remember(tick) { store.seenKeys() }
     SectionLabel("Presses")
     GroupCard {

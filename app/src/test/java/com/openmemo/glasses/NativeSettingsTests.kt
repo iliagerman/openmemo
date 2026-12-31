@@ -62,6 +62,22 @@ class NativeSettingsTests {
         assertEquals(expected, before.withDisplayStatus(JSONObject("""{"screenHeight":2,"screenDistance":3,"brightness":5,"autoBrightness":1,"screenOnTime":15}""")))
     }
 
+    @Test fun soundToggle_readsBackAndSwitchesAsTheOfficialApp() {
+        // eq_mode 1 is Quiet mode, 0 Harman; Sound toggle is answered with 0x01/0x23 (HCI capture, firmware 1.0.4.127).
+        assertEquals(false, AppSettings(soundQuiet = true).withDisplayStatus(JSONObject("""{"eq_mode":0}""")).soundQuiet)
+        assertEquals(true, AppSettings(soundQuiet = false).withDisplayStatus(JSONObject("""{"eq_mode":1}""")).soundQuiet)
+        assertEquals(true, AppSettings(soundQuiet = true).withDisplayStatus(JSONObject("""{"eq_mode":7}""")).soundQuiet)
+        listOf(true to 1, false to 0).forEach { (quiet, byte) ->
+            val pkg = MemoProtocol.setSoundQuiet(quiet)
+            assertEquals(listOf(0x01, 0x23, byte), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields.single().asUint8()))
+        }
+    }
+
+    @Test fun glassesOnlyShortcuts_areOfferedButNotForTheRing() {
+        assertEquals("Sound toggle", GlassesShortcut.slotLabel(10))
+        assertEquals(listOf(14, 15), GlassesShortcut.entries.filter { !it.phoneActs }.map { it.id })
+    }
+
     @Test fun headSensitivityTravelsAsTheGlassesCountIt_andReadsBack() {
         // The official app's 4 went out as 3 and came back as head_sens 3 (HCI capture, firmware 1.0.4.127).
         assertEquals(listOf(0x01, 0x6B, 3), MemoProtocol.setHeadSensitivity(4).let { listOf(it.serviceId, it.commandId, it.bodyFields.single().asUint8()) })

@@ -47,6 +47,7 @@ class GlassesForegroundService : Service() {
     private var linkText = "Standby — tap to connect"
 
     companion object {
+        private const val SOUND_TOGGLE_DELAY_MS = 300L
         private const val CHANNEL_ID = "openmemo_glasses_link"
         private const val NOTIF_ID = 1001
         const val ACTION_SNAP_GLASSES = "com.openmemo.glasses.ACTION_SNAP_GLASSES"
@@ -280,6 +281,9 @@ class GlassesForegroundService : Service() {
             GlassesShortcut.MUTE -> audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
             GlassesShortcut.BRIGHTNESS_UP -> changeBrightness(app, +10)
             GlassesShortcut.BRIGHTNESS_DOWN -> changeBrightness(app, -10)
+            GlassesShortcut.SOUND_TOGGLE -> toggleSound(app)
+            // The glasses shut down or restart on their own.
+            GlassesShortcut.SHUT_DOWN, GlassesShortcut.RESTART -> Unit
             null -> Log.i("OpenMemoShortcut", "shortcut $id not handled by OpenMemo")
         }
     }
@@ -287,6 +291,18 @@ class GlassesForegroundService : Service() {
     private fun mediaKey(audio: AudioManager, code: Int) {
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    /** Sound toggle: switch between Quiet mode and Harman, as the official app answers it. */
+    private fun toggleSound(app: OpenMemoApp) {
+        val quiet = !app.settingsStore.settings.value.soundQuiet
+        app.settingsStore.update { it.copy(soundQuiet = quiet) }
+        scope.launch {
+            // The official app answers about 300 ms after the pick (HCI capture); answered at once, the glasses
+            // switch without showing their banner.
+            kotlinx.coroutines.delay(SOUND_TOGGLE_DELAY_MS)
+            app.transport.sendNoWait(MemoProtocol.setSoundQuiet(quiet))
+        }
     }
 
     private fun changeBrightness(app: OpenMemoApp, delta: Int) {

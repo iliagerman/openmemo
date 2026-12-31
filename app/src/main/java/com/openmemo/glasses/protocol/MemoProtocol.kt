@@ -154,9 +154,13 @@ object MemoProtocol {
         SVC_SYSTEM, 0x25, listOf(TlvField.int8(if (enabled) 1 else 0))
     )
 
-    /** Equalizer mode switch (0x01 / 0x23). */
-    fun switchEqualizerMode(mode: Int) = DataPackage(
-        SVC_SYSTEM, 0x23, listOf(TlvField.int8(mode))
+    /**
+     * The glasses' sound (0x01 / 0x23, Int8): 0 Harman, 1 Quiet mode ("private sound effects"). The official app
+     * sends it when Sound toggle is picked on the glasses; they report it as `eq_mode` in 0x01/0x06 (**HCI capture**
+     * on 1.0.4.127).
+     */
+    fun setSoundQuiet(quiet: Boolean) = DataPackage(
+        SVC_SYSTEM, 0x23, listOf(TlvField.int8(if (quiet) 1 else 0))
     )
 
     /**

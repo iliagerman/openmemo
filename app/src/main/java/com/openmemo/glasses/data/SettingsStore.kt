@@ -13,9 +13,10 @@ import org.json.JSONObject
 /**
  * Glasses shortcut ids (`Ond` enum in the official app, docs/GLASSES_COMMANDS.md). Used for the 3 panel
  * slots (0x01/0x37) and in the "shortcut picked" event from the glasses (0x01/0x34).
- * Only the ones OpenMemo acts on are listed.
+ * Only the ones OpenMemo offers are listed. [phoneActs] is false for those the glasses carry out alone, which a
+ * ring press can't stand in for.
  */
-enum class GlassesShortcut(val id: Int, val label: String) {
+enum class GlassesShortcut(val id: Int, val label: String, val phoneActs: Boolean = true) {
     // The glasses show 0 as Captions; OpenMemo answers it by asking the AI.
     ASK_AI(0, "Captions (OpenMemo asks the AI)"),
     RECORD_MEETING(1, "Recorder"),
@@ -25,8 +26,13 @@ enum class GlassesShortcut(val id: Int, val label: String) {
     VOLUME_UP(7, "Volume up"),
     VOLUME_DOWN(8, "Volume down"),
     MUTE(9, "Mute toggle"),
+    // The glasses only report it; the phone switches between Harman and Quiet mode (HCI capture on 1.0.4.127).
+    SOUND_TOGGLE(10, "Sound toggle"),
     BRIGHTNESS_UP(12, "Brightness up"),
-    BRIGHTNESS_DOWN(13, "Brightness down");
+    BRIGHTNESS_DOWN(13, "Brightness down"),
+    // The glasses do these themselves and send the phone nothing (HCI capture on 1.0.4.127).
+    SHUT_DOWN(14, "Shut down", phoneActs = false),
+    RESTART(15, "Restart", phoneActs = false);
 
     companion object {
         fun byId(id: Int) = entries.firstOrNull { it.id == id }
@@ -38,9 +44,6 @@ enum class GlassesShortcut(val id: Int, val label: String) {
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
             2 -> "Teleprompter"
             3 -> "Translator"
-            10 -> "Sound toggle"
-            14 -> "Shut down"
-            15 -> "Restart"
             18 -> "Memo Memory"
             20 -> "Pomodoro"
             else -> "Glasses action $id"
@@ -284,7 +287,9 @@ data class AppSettings(
     val ecoMode: Boolean = false,
     /** In eco mode, one side of the display only (read back as `sdm`), and which side. */
     val monocular: Boolean = false,
-    val monocularEye: Eye = Eye.LEFT
+    val monocularEye: Eye = Eye.LEFT,
+    /** The glasses' sound: Quiet mode (private sound, `eq_mode` 1) or Harman (0). Read back on connect. */
+    val soundQuiet: Boolean = true
 ) {
     companion object {
         const val WEATHER_OFF = "off"
@@ -492,7 +497,8 @@ class SettingsStore(context: Context) {
             headSensitivity = prefs.getInt("head_sens_v1", d.headSensitivity),
             ecoMode = prefs.getBoolean("eco_mode_v1", d.ecoMode),
             monocular = prefs.getBoolean("monocular_v1", d.monocular),
-            monocularEye = Eye.entries.firstOrNull { it.name == prefs.getString("monocular_eye_v1", null) } ?: d.monocularEye
+            monocularEye = Eye.entries.firstOrNull { it.name == prefs.getString("monocular_eye_v1", null) } ?: d.monocularEye,
+            soundQuiet = prefs.getBoolean("sound_quiet_v1", d.soundQuiet)
         )
     }
 
@@ -598,6 +604,7 @@ class SettingsStore(context: Context) {
             putBoolean("eco_mode_v1", s.ecoMode)
             putBoolean("monocular_v1", s.monocular)
             putString("monocular_eye_v1", s.monocularEye.name)
+            putBoolean("sound_quiet_v1", s.soundQuiet)
             apply()
         }
     }
