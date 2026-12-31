@@ -54,8 +54,13 @@ class ArticleReader(private val context: Context) {
         })
     }
 
-    private val notifier = MediaNotifier(context, session, NOTIFICATION_ID,
-        onBack = { jump(-1) }, onPlayPause = { if (_playing.value) pause() else resume() }, onForward = { jump(1) })
+    private val notifier = MediaNotifier(context, session, NOTIFICATION_ID) { what ->
+        when (what) {
+            BACK -> jump(-1)
+            FORWARD -> jump(1)
+            MediaNotifier.PLAY_PAUSE -> if (_playing.value) pause() else resume()
+        }
+    }
 
     /** Starts reading [article] from its title at [speed], or carries on if it's the one loaded. */
     fun read(article: Article, speed: Float = 1f) {
@@ -161,7 +166,11 @@ class ArticleReader(private val context: Context) {
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)
             .build())
-        notifier.show(a.title, "Read aloud · ${a.source}", playing)
+        notifier.show(a.title, "Read aloud · ${a.source}", playing, listOf(
+            MediaNotifier.Button(BACK, android.R.drawable.ic_media_previous, "Previous paragraph"),
+            MediaNotifier.playPause(playing),
+            MediaNotifier.Button(FORWARD, android.R.drawable.ic_media_next, "Next paragraph")
+        ), compact = listOf(0, 1, 2))
     }
 
     private val noisy = object : BroadcastReceiver() {
@@ -175,6 +184,8 @@ class ArticleReader(private val context: Context) {
 
     private companion object {
         const val NOTIFICATION_ID = 7302
+        const val BACK = "back"
+        const val FORWARD = "forward"
         const val TAG = "OpenMemoReader"
         // USAGE_ASSISTANT was inaudible on Bluetooth glasses (see PhoneVoice).
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()

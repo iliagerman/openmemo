@@ -232,7 +232,7 @@ object MediaPlugin : OpenMemoPlugin {
                 else -> {
                     list.take(shown).forEachIndexed { i, item ->
                         if (i > 0) RowDivider()
-                        EpisodeRow(item)
+                        EpisodeRow(item, list)
                     }
                     if (list.size > shown) TextButton(onClick = { shown += PAGE }) { Text("Show more (${list.size - shown})") }
                 }
@@ -241,7 +241,7 @@ object MediaPlugin : OpenMemoPlugin {
     }
 
     @Composable
-    private fun EpisodeRow(item: NewsItem) {
+    private fun EpisodeRow(item: NewsItem, queue: List<NewsItem>) {
         val progress by podcasts.progress.collectAsState()
         val loaded by podcasts.episode.collectAsState()
         val playing by podcasts.playing.collectAsState()
@@ -253,7 +253,7 @@ object MediaPlugin : OpenMemoPlugin {
                 val date = if (item.publishedSec > 0) DateUtils.getRelativeTimeSpanString(item.publishedSec * 1000).toString() else ""
                 Text(listOf(date, Episodes.label(p, item.durationSec)).filter { it.isNotEmpty() }.joinToString(" · "), color = TextMuted, fontSize = 11.sp)
             }
-            IconButton(onClick = { if (isThis && playing) podcasts.pause() else podcasts.play(item) }) {
+            IconButton(onClick = { if (isThis && playing) podcasts.pause() else podcasts.play(item, queue) }) {
                 Icon(if (isThis && playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (isThis && playing) "Pause" else "Play", tint = Accent)
             }
             var menu by remember { mutableStateOf(false) }

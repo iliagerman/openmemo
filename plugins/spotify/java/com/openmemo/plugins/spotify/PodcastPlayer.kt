@@ -14,6 +14,8 @@ import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.KeyEvent
+import com.openmemo.glasses.R
 import com.openmemo.glasses.media.MediaNotifier
 import android.util.Log
 import com.openmemo.plugins.news.NewsItem
@@ -32,7 +34,9 @@ import org.json.JSONObject
 /**
  * OpenMemo's own podcast player. It streams an episode and shows up as a media session like any other
  * player, with a media notification, so the Media page, the glasses' Play/Pause, Previous and Next shortcuts,
- * the notification shade and the lock screen all control it. Previous and Next skip back and forward 30 seconds; nobody wants the next episode mid-way.
+ * the notification shade and the lock screen all control it. Headset buttons (the glasses' Previous and Next)
+ * skip back and forward 30 seconds; nobody wants another episode mid-way. On screen, as in VLC, circled
+ * buttons skip 30 seconds and Previous and Next go to the older and newer episode in the feed.
  * Remembers how far each episode got, keyed by its audio address.
  */
 class PodcastPlayer(private val context: Context) {
@@ -71,19 +75,65 @@ class PodcastPlayer(private val context: Context) {
             override fun onPause() = pause()
             override fun onStop() = pause()
             override fun onSeekTo(pos: Long) = seekTo(pos)
-            override fun onSkipToNext() = seekBy(SKIP_MS)
-            override fun onSkipToPrevious() = seekBy(-SKIP_MS)
+            override fun onSkipToNext() = step(newer = true)
+            override fun onSkipToPrevious() = step(newer = false)
             override fun onFastForward() = seekBy(SKIP_MS)
             override fun onRewind() = seekBy(-SKIP_MS)
+            override fun onCustomAction(action: String, extras: android.os.Bundle?) = button(action)
+
+            // Headset buttons, the glasses' among them, skip within the episode instead of changing it.
+            override fun onMediaButtonEvent(intent: Intent): Boolean {
+                val key = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return super.onMediaButtonEvent(intent)
+                val delta = when (key.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> SKIP_MS
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND -> -SKIP_MS
+                    else -> return super.onMediaButtonEvent(intent)
+                }
+                if (key.action == KeyEvent.ACTION_DOWN) {
+                    Log.i(TAG, "headset ${KeyEvent.keyCodeToString(key.keyCode)}: skip ${delta / 1000} s")
+                    seekBy(delta)
+                }
+                return true
+            }
         })
     }
 
-    private val notifier = MediaNotifier(context, session, NOTIFICATION_ID,
-        onBack = { seekBy(-SKIP_MS) }, onPlayPause = { if (_playing.value) pause() else resume() }, onForward = { seekBy(SKIP_MS) })
+    private val notifier = MediaNotifier(context, session, NOTIFICATION_ID, ::button)
 
-    /** Plays [item] from where it was left, or carries on if it's already loaded. */
-    fun play(item: NewsItem) {
-        if (_episode.value?.audioUrl == item.audioUrl && player != null) { resume(); return }
+    /** The list the episode was played from, newest first, for Previous (older) and Next (newer). */
+    private var queue: List<NewsItem> = emptyList()
+
+    private fun button(what: String) {
+        Log.i(TAG, "button $what")
+        when (what) {
+            BACK_30 -> seekBy(-SKIP_MS)
+            FORWARD_30 -> seekBy(SKIP_MS)
+            OLDER -> step(newer = false)
+            NEWER -> step(newer = true)
+            MediaNotifier.PLAY_PAUSE -> if (_playing.value) pause() else resume()
+        }
+    }
+
+    private fun neighbour(newer: Boolean): NewsItem? {
+        val i = queue.indexOfFirst { it.audioUrl == _episode.value?.audioUrl }
+        if (i < 0) return null
+        return queue.getOrNull(if (newer) i - 1 else i + 1)
+    }
+
+    /** Goes to the newer or older episode in the list, from where it was left. */
+    private fun step(newer: Boolean) {
+        val next = neighbour(newer) ?: return
+        save()
+        play(next, queue)
+    }
+
+    /**
+     * Plays [item] from where it was left, or carries on if it's already loaded. [queue] is the list it was
+     * picked from, newest first, for Previous and Next.
+     */
+    fun play(item: NewsItem, queue: List<NewsItem> = listOf(item)) {
+        this.queue = queue.takeIf { list -> list.any { it.audioUrl == item.audioUrl } } ?: listOf(item)
+        if (_episode.value?.audioUrl == item.audioUrl && player != null) { resume(); publish(currentState()); return }
         release()
         _episode.value = item
         val p = MediaPlayer().apply {
@@ -229,17 +279,41 @@ class PodcastPlayer(private val context: Context) {
         }
     }.getOrDefault(emptyMap())
 
+    private fun currentState() = when {
+        player == null -> PlaybackState.STATE_NONE
+        !prepared -> PlaybackState.STATE_BUFFERING
+        _playing.value -> PlaybackState.STATE_PLAYING
+        else -> PlaybackState.STATE_PAUSED
+    }
+
     private fun publish(state: Int) {
-        _episode.value?.let { notifier.show(it.title, it.source, playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) }
+        val older = neighbour(newer = false) != null
+        val newer = neighbour(newer = true) != null
+        val playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+        _episode.value?.let { item ->
+            // As VLC lays it out: Previous, back 30, play/pause, forward 30, Next; folded, the middle three.
+            val buttons = listOfNotNull(
+                if (older) MediaNotifier.Button(OLDER, android.R.drawable.ic_media_previous, "Older episode") else null,
+                MediaNotifier.Button(BACK_30, R.drawable.ic_media_replay_30, "Back 30 seconds"),
+                MediaNotifier.playPause(playing),
+                MediaNotifier.Button(FORWARD_30, R.drawable.ic_media_forward_30, "Forward 30 seconds"),
+                if (newer) MediaNotifier.Button(NEWER, android.R.drawable.ic_media_next, "Newer episode") else null
+            )
+            val first = if (older) 1 else 0
+            notifier.show(item.title, item.source, playing, buttons, compact = listOf(first, first + 1, first + 2))
+        }
         val position = player?.takeIf { prepared }?.currentPosition?.toLong() ?: 0
+        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_STOP
+        if (older) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+        if (newer) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
         session.setPlaybackState(
             PlaybackState.Builder()
                 .setState(state, position, if (state == PlaybackState.STATE_PLAYING) _speed.value else 0f, SystemClock.elapsedRealtime())
-                .setActions(
-                    PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                        PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or
-                        PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_STOP
-                )
+                .setActions(actions)
+                // Android 13+ draws these as the circled buttons beside Previous and Next.
+                .addCustomAction(PlaybackState.CustomAction.Builder(BACK_30, "Back 30 seconds", R.drawable.ic_media_replay_30).build())
+                .addCustomAction(PlaybackState.CustomAction.Builder(FORWARD_30, "Forward 30 seconds", R.drawable.ic_media_forward_30).build())
                 .build()
         )
     }
@@ -276,6 +350,10 @@ class PodcastPlayer(private val context: Context) {
     companion object {
         val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f)
         const val SKIP_MS = 30_000L
+        private const val BACK_30 = "back30"
+        private const val FORWARD_30 = "forward30"
+        private const val OLDER = "older"
+        private const val NEWER = "newer"
         private const val NOTIFICATION_ID = 7301
         private const val TAG = "OpenMemoPodcast"
     }
