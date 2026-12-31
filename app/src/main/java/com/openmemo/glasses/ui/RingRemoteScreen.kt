@@ -50,7 +50,7 @@ fun RingRemoteSettings() {
     GroupCard {
         Column(Modifier.padding(vertical = 8.dp)) {
             Text(if (RingRemoteService.running) "Ring remote is on" else "Turn on \"OpenMemo ring remote\" in Accessibility",
-                color = if (RingRemoteService.running) Accent else WarnAmber, fontSize = 14.sp)
+                color = if (RingRemoteService.running) OkGreen else WarnAmber, fontSize = 14.sp)
             Text("Android only hands a remote's buttons to an app through Accessibility. OpenMemo gets key presses only; it doesn't read the screen.",
                 color = TextMuted, fontSize = 12.sp)
             TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }) {

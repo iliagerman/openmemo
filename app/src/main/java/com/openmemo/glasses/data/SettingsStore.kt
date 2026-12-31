@@ -16,22 +16,33 @@ import org.json.JSONObject
  * Only the ones OpenMemo acts on are listed.
  */
 enum class GlassesShortcut(val id: Int, val label: String) {
-    ASK_AI(0, "Ask AI"),
-    RECORD_MEETING(1, "Record meeting"),
-    PLAY_PAUSE(4, "Play / pause"),
+    // The glasses show 0 as Captions; OpenMemo answers it by asking the AI.
+    ASK_AI(0, "Captions (OpenMemo asks the AI)"),
+    RECORD_MEETING(1, "Recorder"),
+    PLAY_PAUSE(4, "Play/Pause"),
     PREVIOUS(5, "Previous track"),
     NEXT(6, "Next track"),
     VOLUME_UP(7, "Volume up"),
     VOLUME_DOWN(8, "Volume down"),
-    MUTE(9, "Mute"),
+    MUTE(9, "Mute toggle"),
     BRIGHTNESS_UP(12, "Brightness up"),
     BRIGHTNESS_DOWN(13, "Brightness down");
 
     companion object {
         fun byId(id: Int) = entries.firstOrNull { it.id == id }
+
+        /**
+         * What the glasses show for slot [id], in the official app's words (HCI capture of its Quick Launch list on
+         * firmware 1.0.4.127). The ones not in [entries] OpenMemo doesn't handle when they're picked.
+         */
         fun slotLabel(id: Int) = byId(id)?.label ?: when (id) {
             2 -> "Teleprompter"
-            3 -> "Translate"
+            3 -> "Translator"
+            10 -> "Sound toggle"
+            14 -> "Shut down"
+            15 -> "Restart"
+            18 -> "Memo Memory"
+            20 -> "Pomodoro"
             else -> "Glasses action $id"
         }
     }
@@ -50,6 +61,21 @@ enum class SpeechProvider(val label: String) {
 enum class CommandMatcher(val label: String) {
     KEYWORDS("Exact phrases"),
     GEMMA("EmbeddingGemma on the phone")
+}
+
+/** Who answers a question asked from the glasses (Settings → Agent Settings). */
+enum class AiBrain(val label: String, val shortName: String) {
+    SERVICE("AI service (WebSocket)", "AI service"),
+    OPENAI("OpenAI-compatible", "AI server"),
+    CLAUDE("Claude", "Claude"),
+    GEMINI("Gemini", "Gemini")
+}
+
+/** Who reads an in-app agent's answer aloud (Settings → Agent Settings → Voice). */
+enum class AnswerVoice(val label: String) {
+    OFF("Off"),
+    PHONE("Phone voice"),
+    SERVER("Speech server")
 }
 
 object AppSettingsDefaults {
@@ -71,15 +97,24 @@ enum class LongPressAction(val label: String) {
     NEXT_PAGE("Next page (Prompter)")
 }
 
-/** Bottom-bar tabs. HOME is always shown; Settings is reached from Home. */
+/**
+ * The app's own pages. HOME and MORE always sit at the ends of the bottom bar; the others move between the
+ * bar and More (see [BarLayout]). Settings is reached from every page's header.
+ */
 enum class AppTab(val label: String) {
-    HOME("Home"),
+    /** The Device tab; still HOME in saved settings, which name it so. */
+    HOME("Device"),
     DAY("My day"),
     AI("AI"),
     RECORD("Record"),
     PROMPTER("Prompter"),
-    APPS("Apps"),
-    NOTIFICATIONS("Notifications")
+    NOTIFICATIONS("Notifications"),
+    MORE("More")
+}
+
+/** The side the display stays on in monocular display, by firmware id (0x01/0x2B; 0 = both). */
+enum class Eye(val id: Int, val label: String) {
+    LEFT(2, "Left eye"), RIGHT(1, "Right eye")
 }
 
 data class TeleprompterScript(
@@ -89,6 +124,9 @@ data class TeleprompterScript(
 )
 
 data class AppSettings(
+    // Language (Settings → System Language). Each has its own picker there; see AppLanguage.
+    val appLanguage: AppLanguage = AppLanguage.fromDevice(),
+
     // Device & Connection
     val lastDeviceAddress: String = "",
     val lastDeviceName: String = AppSettingsDefaults.DEVICE_NAME,
@@ -104,7 +142,15 @@ data class AppSettings(
     val recordingLed: Boolean = true,
     val audioMute: Boolean = false,
     val autoVolume: Boolean = true,
-    val dashboardTimeStyle: Int = 1,
+    /**
+     * The clock style last set from OpenMemo, by firmware id ([com.openmemo.glasses.protocol.ClockStyle]); 0 until
+     * one is picked here. The glasses don't report theirs.
+     */
+    val dashboardTimeStyle: Int = 0,
+    /** The glasses' clock: 24-hour (read back as `tf`) or 12-hour. */
+    val clock24h: Boolean = true,
+    /** The glasses' date: day first (DD/MM) or month first (MM/DD). The glasses don't report it. */
+    val dateDayFirst: Boolean = false,
     val mediaDynamicDashboard: Boolean = true,
     val morningMemoEnabled: Boolean = false,
 
@@ -114,10 +160,19 @@ data class AppSettings(
 
     // Calendar Sync (Android CalendarContract -> Glasses 0x02/0x08)
     val calendarSyncEnabled: Boolean = true,
-    val calendarLookaheadHours: Int = 48,
+    /** How far ahead calendar events go to the glasses: a week, as the Calendar card says ("the coming week"). */
+    val calendarLookaheadHours: Int = 168,
 
-    // Native Hebrew & RTL (MemoMind firmware LVGL already handles BiDi/RTL natively, so visual reversal defaults OFF)
-    val autoUploadHebrewGlyphs: Boolean = true,
+    // To-Do card (a task app's list -> Glasses 0x02/0x08, card 9). No list means the card stays empty.
+    val todoSourceId: String = "jtx",
+    val todoListKey: String = "",
+    val todoListName: String = "",
+    /** Ticking a to-do off on the glasses marks it done in the task app too: OpenMemo's only write there. */
+    val todoMarkDone: Boolean = false,
+
+    // Lens text in a script the glasses' own font may not hold (MemoMind firmware LVGL already handles
+    // BiDi/RTL natively, so visual reversal defaults OFF). Which glyphs are preloaded follows [appLanguage].
+    val autoUploadLanguageGlyphs: Boolean = true,
     val visualRtlOrder: Boolean = false,
     val glyphFontSizePx: Int = 24,
 
@@ -127,25 +182,17 @@ data class AppSettings(
     val autoPaginateLongMessages: Boolean = true,
     val notifCharsPerPage: Int = 120,
     val notifPageDelaySec: Int = 4,
-    val notifAutoDismissSec: Int = 12,
+    /** Minutes the glasses keep what their Notifications menu showed (0 never clears), as the official app's Auto Clear. */
+    val notifAutoClearMin: Int = 5,
+    /** Show only the app's icon while the glasses' screen is off (the official app's Icon style). */
+    val notifIconStyle: Boolean = false,
+    /** While the phone is unlocked with its screen on, the glasses save a notification without popping it up. */
+    val notifQuietWhilePhoneInUse: Boolean = true,
     val notifTempleVoiceReply: Boolean = true,
     val notifUseAllowlist: Boolean = false,
     val allowedPackages: Set<String> = emptySet(),
     val blockedPackages: Set<String> = setOf("android", "com.android.systemui", "com.openmemo.glasses"),
-    val quickReplies: List<String> = listOf(
-        "On my way!",
-        "Call you soon",
-        "In a meeting, text me",
-        "Give me 5 mins",
-        "OK",
-        "Thanks!",
-        "אני בדרך!",
-        "אחזור אליך תכף",
-        "אני בפגישה, שלח הודעה",
-        "עוד 5 דקות",
-        "מעולה, תודה!",
-        "סגור"
-    ),
+    val quickReplies: List<String> = QuickReplies.defaults(appLanguage),
 
     // Teleprompter
     val teleFontSize: Int = 28,
@@ -156,10 +203,13 @@ data class AppSettings(
     val teleVolumeKeyTurn: Boolean = true,
 
     // Voice AI (Custom User Server)
-    val aiLanguage: String = "he-IL",
+    /** Speech language: an [AppLanguage.speechTag] or [MIXED_SPEECH]. */
+    val aiLanguage: String = appLanguage.speechTag,
     val speechProvider: SpeechProvider = SpeechProvider.PHONE,
     /** Base address of an OpenAI-compatible server, e.g. https://host:8448 (tools/whisper-server). */
     val speechCustomUrl: String = "",
+    /** The model the custom server is asked for. Shared with recordings, like the address. */
+    val speechCustomModel: String = com.openmemo.glasses.ai.CloudSpeechToText.DEFAULT_CUSTOM_MODEL,
     val commandMatcher: CommandMatcher = CommandMatcher.GEMMA,
     val disabledVoiceCommands: Set<com.openmemo.glasses.ai.VoiceCommand> = emptySet(),
 
@@ -168,8 +218,25 @@ data class AppSettings(
     val recorderUseBluetoothMic: Boolean = true,
 
     // App layout
-    val tabs: List<AppTab> = listOf(AppTab.HOME, AppTab.DAY, AppTab.AI, AppTab.RECORD, AppTab.PROMPTER, AppTab.APPS),
+    /** The apps between Home and More in the bottom bar, by [BarLayout] id. */
+    val barApps: List<String> = BarLayout.DEFAULT,
     val startTab: AppTab = AppTab.HOME,
+
+    // Who answers (Settings → Agent Settings). The in-app agents' keys live in SecretStore, not here.
+    val aiBrain: AiBrain = AiBrain.SERVICE,
+    val claudeModel: String = "claude-haiku-5-5",
+    val geminiModel: String = "gemini-3.8-flash",
+    /** Base address of an OpenAI-compatible server, e.g. https://host/v1. */
+    val openAiUrl: String = "",
+    val openAiModel: String = "",
+    /** Sent as `reasoning_effort`; blank = the server's default, "none" = no thinking. */
+    val openAiReasoningEffort: String = "",
+    /** Reads in-app agents' answers aloud; the key of the speech server lives in SecretStore. */
+    val answerVoice: AnswerVoice = AnswerVoice.OFF,
+    /** Base address of an OpenAI-compatible server with /v1/audio/speech, e.g. https://host or https://host/v1. */
+    val voiceServerUrl: String = "",
+    val voiceServerModel: String = com.openmemo.glasses.ai.SpokenAnswers.DEFAULT_MODEL,
+    val voiceServerVoice: String = com.openmemo.glasses.ai.SpokenAnswers.DEFAULT_VOICE,
 
     // Own AI service (docs/AI_SERVICE_PROTOCOL.md). The API key lives in SecretStore, not here.
     val aiServiceUrl: String = "",
@@ -193,7 +260,8 @@ data class AppSettings(
     val transcriptionCloud: SpeechProvider = SpeechProvider.OPENAI,
     /** With the phone engine, recordings longer than this go to [transcriptionCloud]; 0 = never. */
     val cloudForLongerThanMin: Int = 0,
-    val transcriptionLanguage: String = "he",
+    /** Transcription language: an [AppLanguage.sttCode] or [DETECT_LANGUAGE]. */
+    val transcriptionLanguage: String = appLanguage.sttCode,
     val autoTranscribe: Boolean = true,
 
     // Device-level display (applied by the glasses to every screen)
@@ -201,8 +269,45 @@ data class AppSettings(
     val autoBrightness: Boolean = false,
     val screenHeight: Int = 4,
     val screenDistance: Int = 2,
-    val screenOnTimeSec: Int = 10
-)
+    val screenOnTimeSec: Int = 10,
+
+    /** How far a head turn picks a Quick Launch slot, 1 (low) to 5 (high), as the official app counts. */
+    val headSensitivity: Int = 4,
+
+    /** Eco mode: the glasses dim and drop the wake word to save battery (read back as `psm`). */
+    val ecoMode: Boolean = false,
+    /** In eco mode, one side of the display only (read back as `sdm`), and which side. */
+    val monocular: Boolean = false,
+    val monocularEye: Eye = Eye.LEFT
+) {
+    companion object {
+        /** Speech in more than one language: recognise whichever the user speaks. */
+        const val MIXED_SPEECH = "auto"
+        /** Transcription: let the model find the language of each recording. */
+        const val DETECT_LANGUAGE = "auto"
+        /** Every speech language OpenMemo can ask for, in [AppLanguage]'s order. */
+        val speechTags: List<String> = AppLanguage.entries.map { it.speechTag }
+
+        /** Languages a stored `ai_lang` may hold; anything else falls back to the app language. */
+        val SPEECH_TAGS: Set<String> = speechTags.toSet() + MIXED_SPEECH
+
+        /** Likewise for the stored `tx_lang`. */
+        val TRANSCRIPTION_CODES: Set<String> = AppLanguage.entries.map { it.sttCode }.toSet() + DETECT_LANGUAGE
+    }
+
+    /**
+     * The tag to ask the AI service (and to show on the lens) for the answer to be in. Mixed listening
+     * hears any of the languages but answers in one: the app's own.
+     */
+    val aiAnswerLanguage: String get() = if (aiLanguage == MIXED_SPEECH) appLanguage.speechTag else aiLanguage
+
+    /**
+     * For [MIXED_SPEECH]: the languages to let the recognizer choose between, the app's own first. Android 14+
+     * passes these to the recognizer; elsewhere they are a hint and only the first one is used.
+     */
+    val mixedSpeechTags: List<String>
+        get() = listOf(appLanguage.speechTag) + speechTags.filter { it != appLanguage.speechTag }
+}
 
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -216,7 +321,7 @@ class SettingsStore(context: Context) {
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private val _scripts = MutableStateFlow(loadScripts())
+    private val _scripts = MutableStateFlow(loadScripts(_settings.value.appLanguage))
     val scripts: StateFlow<List<TeleprompterScript>> = _scripts.asStateFlow()
 
     @Synchronized
@@ -225,6 +330,14 @@ class SettingsStore(context: Context) {
         if (next == _settings.value) return
         _settings.value = next
         saveSettings(next)
+    }
+
+    /** Settings → System Language → App: the language, its quick replies and the example script while they are untouched. */
+    @Synchronized
+    fun setAppLanguage(language: AppLanguage) {
+        update { it.withAppLanguage(language) }
+        val scripts = scriptsForLanguage(_scripts.value, language)
+        if (scripts != _scripts.value) saveScripts(scripts)
     }
 
     fun saveScripts(list: List<TeleprompterScript>) {
@@ -242,15 +355,22 @@ class SettingsStore(context: Context) {
 
     private fun loadSettings(): AppSettings {
         val d = AppSettings()
+
+        // An install made before the app had a language keeps the language its speech setting was already using.
+        val language = AppLanguage.entries.firstOrNull { it.name == prefs.getString("app_language_v1", null) }
+            ?: AppLanguage.fromStored(prefs.getString("ai_lang", null), prefs.getString("tx_lang", null))
+            ?: d.appLanguage
+
         val repliesRaw = prefs.getString("quick_replies_v2", null)
         val replies = if (repliesRaw != null) {
             runCatching {
                 val a = JSONArray(repliesRaw)
                 List(a.length()) { a.getString(it) }
-            }.getOrDefault(d.quickReplies)
-        } else d.quickReplies
+            }.getOrDefault(QuickReplies.defaults(language))
+        } else QuickReplies.defaults(language)
 
         return AppSettings(
+            appLanguage = language,
             lastDeviceAddress = prefs.getString("last_dev_addr", d.lastDeviceAddress) ?: d.lastDeviceAddress,
             lastDeviceName = prefs.getString("last_dev_name", d.lastDeviceName) ?: d.lastDeviceName,
             autoReconnect = prefs.getBoolean("auto_reconnect", d.autoReconnect),
@@ -264,6 +384,8 @@ class SettingsStore(context: Context) {
             audioMute = prefs.getBoolean("audio_mute", d.audioMute),
             autoVolume = prefs.getBoolean("auto_volume", d.autoVolume),
             dashboardTimeStyle = prefs.getInt("dash_time_style", d.dashboardTimeStyle),
+            clock24h = prefs.getBoolean("clock_24h_v1", d.clock24h),
+            dateDayFirst = prefs.getBoolean("date_day_first_v1", d.dateDayFirst),
             mediaDynamicDashboard = prefs.getBoolean("media_dyn_dash", d.mediaDynamicDashboard),
             morningMemoEnabled = prefs.getBoolean("morning_memo", d.morningMemoEnabled),
             dashboardDraft = prefs.getString("dashboard_draft_v1", null)?.let { raw ->
@@ -274,8 +396,13 @@ class SettingsStore(context: Context) {
                 LongPressAction.valueOf(prefs.getString("long_press_action", d.longPressAction.name) ?: d.longPressAction.name)
             }.getOrDefault(d.longPressAction),
             calendarSyncEnabled = prefs.getBoolean("cal_sync_enabled", d.calendarSyncEnabled),
-            calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs", d.calendarLookaheadHours),
-            autoUploadHebrewGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadHebrewGlyphs),
+            calendarLookaheadHours = prefs.getInt("cal_lookahead_hrs_v2", d.calendarLookaheadHours),
+            todoSourceId = prefs.getString("todo_source_v1", d.todoSourceId) ?: d.todoSourceId,
+            todoListKey = prefs.getString("todo_list_key_v1", d.todoListKey) ?: d.todoListKey,
+            todoListName = prefs.getString("todo_list_name_v1", d.todoListName) ?: d.todoListName,
+            todoMarkDone = prefs.getBoolean("todo_mark_done_v1", d.todoMarkDone),
+            // The key name is from the Hebrew-only builds; it now covers any language's glyph pack.
+            autoUploadLanguageGlyphs = prefs.getBoolean("auto_upload_hebrew", d.autoUploadLanguageGlyphs),
             visualRtlOrder = prefs.getBoolean("visual_rtl_v2", d.visualRtlOrder),
             glyphFontSizePx = prefs.getInt("glyph_font_px_v2", d.glyphFontSizePx),
             notificationsEnabled = prefs.getBoolean("notif_enabled", d.notificationsEnabled),
@@ -283,7 +410,9 @@ class SettingsStore(context: Context) {
             autoPaginateLongMessages = prefs.getBoolean("notif_paginate", d.autoPaginateLongMessages),
             notifCharsPerPage = prefs.getInt("notif_chars_page", d.notifCharsPerPage),
             notifPageDelaySec = prefs.getInt("notif_page_delay", d.notifPageDelaySec),
-            notifAutoDismissSec = prefs.getInt("notif_auto_dismiss_sec", d.notifAutoDismissSec),
+            notifAutoClearMin = prefs.getInt("notif_auto_clear_min", d.notifAutoClearMin),
+            notifIconStyle = prefs.getBoolean("notif_icon_style", d.notifIconStyle),
+            notifQuietWhilePhoneInUse = prefs.getBoolean("notif_quiet_phone_in_use", d.notifQuietWhilePhoneInUse),
             notifTempleVoiceReply = prefs.getBoolean("notif_temple_voice_reply", d.notifTempleVoiceReply),
             notifUseAllowlist = prefs.getBoolean("notif_use_allowlist", d.notifUseAllowlist),
             allowedPackages = prefs.getStringSet("allowed_pkgs", d.allowedPackages)?.toSet() ?: d.allowedPackages,
@@ -295,27 +424,39 @@ class SettingsStore(context: Context) {
             teleLinesPerPage = prefs.getInt("tele_lines_page", d.teleLinesPerPage),
             teleWpm = prefs.getInt("tele_wpm", d.teleWpm),
             teleVolumeKeyTurn = prefs.getBoolean("tele_vol_turn", d.teleVolumeKeyTurn),
-            aiLanguage = prefs.getString("ai_lang", d.aiLanguage) ?: d.aiLanguage,
+            aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
+            speechCustomModel = prefs.getString("stt_custom_model_v1", null)?.takeIf { it.isNotBlank() } ?: d.speechCustomModel,
             uploadRecordings = prefs.getBoolean("rec_upload", d.uploadRecordings),
             transcriptionEngine = TranscriptionEngine.entries.firstOrNull { it.name == prefs.getString("tx_engine", null) } ?: d.transcriptionEngine,
             transcriptionModelId = prefs.getString("tx_model", d.transcriptionModelId) ?: d.transcriptionModelId,
             transcriptionCloud = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("tx_cloud", null) } ?: d.transcriptionCloud,
             cloudForLongerThanMin = prefs.getInt("tx_cloud_after_min", d.cloudForLongerThanMin),
-            transcriptionLanguage = prefs.getString("tx_lang", d.transcriptionLanguage) ?: d.transcriptionLanguage,
+            transcriptionLanguage = prefs.getString("tx_lang", language.sttCode)?.takeIf { it in AppSettings.TRANSCRIPTION_CODES } ?: language.sttCode,
             autoTranscribe = prefs.getBoolean("tx_auto", d.autoTranscribe),
             commandMatcher = CommandMatcher.entries.firstOrNull { it.name == prefs.getString("cmd_matcher_v2", null) } ?: d.commandMatcher,
             disabledVoiceCommands = prefs.getStringSet("cmd_disabled", null).orEmpty()
                 .mapNotNull { n -> com.openmemo.glasses.ai.VoiceCommand.entries.firstOrNull { it.name == n } }.toSet(),
             recorderChunkMinutes = prefs.getInt("rec_chunk_min", d.recorderChunkMinutes),
             recorderUseBluetoothMic = prefs.getBoolean("rec_bt_mic", d.recorderUseBluetoothMic),
-            tabs = prefs.getString("tabs_v1", null)?.let { raw ->
-                val saved = raw.split(",").mapNotNull { n -> AppTab.entries.firstOrNull { it.name == n.replace("GUITAR", "APPS") } }
-                // My day came later: show it once next to Home; afterwards the user's choice stands.
-                if (AppTab.DAY !in saved && !prefs.getBoolean("tab_day_offered", false)) listOf(AppTab.HOME, AppTab.DAY) + (saved - AppTab.HOME) else saved
-            } ?: d.tabs,
-            startTab = AppTab.entries.firstOrNull { it.name == prefs.getString("start_tab_v1", null) } ?: d.startTab,
+            barApps = prefs.getString("tabs_v1", null)
+                ?.let { BarLayout.fromSaved(it, dayOffered = prefs.getBoolean("tab_day_offered", false)) }
+                ?: d.barApps,
+            startTab = prefs.getString("start_tab_v1", null)
+                ?.let { n -> if (n == BarLayout.SAVED_MORE) AppTab.MORE else AppTab.entries.firstOrNull { it.name == n } }
+                ?: d.startTab,
+            // The first three keys are the ones Alebuen's builds use, so a phone moving over keeps its choice.
+            aiBrain = AiBrain.entries.firstOrNull { it.name == prefs.getString("ai_brain_v1", null) } ?: d.aiBrain,
+            claudeModel = prefs.getString("ai_claude_model_v1", d.claudeModel) ?: d.claudeModel,
+            geminiModel = prefs.getString("ai_gemini_model_v1", d.geminiModel) ?: d.geminiModel,
+            openAiUrl = prefs.getString("ai_openai_url_v1", d.openAiUrl) ?: d.openAiUrl,
+            openAiModel = prefs.getString("ai_openai_model_v1", d.openAiModel) ?: d.openAiModel,
+            openAiReasoningEffort = prefs.getString("ai_openai_reasoning_v1", d.openAiReasoningEffort) ?: d.openAiReasoningEffort,
+            answerVoice = AnswerVoice.entries.firstOrNull { it.name == prefs.getString("ai_voice_v1", null) } ?: d.answerVoice,
+            voiceServerUrl = prefs.getString("ai_voice_url_v1", d.voiceServerUrl) ?: d.voiceServerUrl,
+            voiceServerModel = prefs.getString("ai_voice_model_v1", null)?.takeIf { it.isNotBlank() } ?: d.voiceServerModel,
+            voiceServerVoice = prefs.getString("ai_voice_voice_v1", null)?.takeIf { it.isNotBlank() } ?: d.voiceServerVoice,
             aiServiceUrl = prefs.getString("ai_service_url_v1", d.aiServiceUrl) ?: d.aiServiceUrl,
             aiPlayVoice = prefs.getBoolean("ai_play_voice_v1", d.aiPlayVoice),
             aiShowText = prefs.getBoolean("ai_show_text_v1", d.aiShowText),
@@ -330,12 +471,17 @@ class SettingsStore(context: Context) {
             autoBrightness = prefs.getBoolean("auto_brightness_v1", d.autoBrightness),
             screenHeight = prefs.getInt("screen_height_v1", d.screenHeight),
             screenDistance = prefs.getInt("screen_distance_v1", d.screenDistance),
-            screenOnTimeSec = prefs.getInt("screen_on_time_v1", d.screenOnTimeSec)
+            screenOnTimeSec = prefs.getInt("screen_on_time_v1", d.screenOnTimeSec),
+            headSensitivity = prefs.getInt("head_sens_v1", d.headSensitivity),
+            ecoMode = prefs.getBoolean("eco_mode_v1", d.ecoMode),
+            monocular = prefs.getBoolean("monocular_v1", d.monocular),
+            monocularEye = Eye.entries.firstOrNull { it.name == prefs.getString("monocular_eye_v1", null) } ?: d.monocularEye
         )
     }
 
     private fun saveSettings(s: AppSettings) {
         prefs.edit().apply {
+            putString("app_language_v1", s.appLanguage.name)
             putString("last_dev_addr", s.lastDeviceAddress)
             putString("last_dev_name", s.lastDeviceName)
             putBoolean("auto_reconnect", s.autoReconnect)
@@ -349,13 +495,19 @@ class SettingsStore(context: Context) {
             putBoolean("audio_mute", s.audioMute)
             putBoolean("auto_volume", s.autoVolume)
             putInt("dash_time_style", s.dashboardTimeStyle)
+            putBoolean("clock_24h_v1", s.clock24h)
+            putBoolean("date_day_first_v1", s.dateDayFirst)
             putBoolean("media_dyn_dash", s.mediaDynamicDashboard)
             putBoolean("morning_memo", s.morningMemoEnabled)
             putString("dashboard_draft_v1", s.dashboardDraft.toJson())
             putString("long_press_action", s.longPressAction.name)
             putBoolean("cal_sync_enabled", s.calendarSyncEnabled)
-            putInt("cal_lookahead_hrs", s.calendarLookaheadHours)
-            putBoolean("auto_upload_hebrew", s.autoUploadHebrewGlyphs)
+            putInt("cal_lookahead_hrs_v2", s.calendarLookaheadHours)
+            putString("todo_source_v1", s.todoSourceId)
+            putString("todo_list_key_v1", s.todoListKey)
+            putString("todo_list_name_v1", s.todoListName)
+            putBoolean("todo_mark_done_v1", s.todoMarkDone)
+            putBoolean("auto_upload_hebrew", s.autoUploadLanguageGlyphs)
             putBoolean("visual_rtl_v2", s.visualRtlOrder)
             putInt("glyph_font_px_v2", s.glyphFontSizePx)
             putBoolean("notif_enabled", s.notificationsEnabled)
@@ -363,7 +515,9 @@ class SettingsStore(context: Context) {
             putBoolean("notif_paginate", s.autoPaginateLongMessages)
             putInt("notif_chars_page", s.notifCharsPerPage)
             putInt("notif_page_delay", s.notifPageDelaySec)
-            putInt("notif_auto_dismiss_sec", s.notifAutoDismissSec)
+            putInt("notif_auto_clear_min", s.notifAutoClearMin)
+            putBoolean("notif_icon_style", s.notifIconStyle)
+            putBoolean("notif_quiet_phone_in_use", s.notifQuietWhilePhoneInUse)
             putBoolean("notif_temple_voice_reply", s.notifTempleVoiceReply)
             putBoolean("notif_use_allowlist", s.notifUseAllowlist)
             putStringSet("allowed_pkgs", s.allowedPackages.toSet())
@@ -378,6 +532,7 @@ class SettingsStore(context: Context) {
             putString("ai_lang", s.aiLanguage)
             putString("stt_provider", s.speechProvider.name)
             putString("stt_custom_url", s.speechCustomUrl)
+            putString("stt_custom_model_v1", s.speechCustomModel)
             putString("cmd_matcher_v2", s.commandMatcher.name)
             putBoolean("rec_upload", s.uploadRecordings)
             putString("tx_engine", s.transcriptionEngine.name)
@@ -389,9 +544,19 @@ class SettingsStore(context: Context) {
             putStringSet("cmd_disabled", s.disabledVoiceCommands.map { it.name }.toSet())
             putInt("rec_chunk_min", s.recorderChunkMinutes)
             putBoolean("rec_bt_mic", s.recorderUseBluetoothMic)
-            putString("tabs_v1", s.tabs.joinToString(",") { it.name })
+            putString("tabs_v1", BarLayout.toSaved(s.barApps))
             putBoolean("tab_day_offered", true)
-            putString("start_tab_v1", s.startTab.name)
+            putString("start_tab_v1", if (s.startTab == AppTab.MORE) BarLayout.SAVED_MORE else s.startTab.name)
+            putString("ai_brain_v1", s.aiBrain.name)
+            putString("ai_claude_model_v1", s.claudeModel)
+            putString("ai_gemini_model_v1", s.geminiModel)
+            putString("ai_openai_url_v1", s.openAiUrl)
+            putString("ai_openai_model_v1", s.openAiModel)
+            putString("ai_openai_reasoning_v1", s.openAiReasoningEffort)
+            putString("ai_voice_v1", s.answerVoice.name)
+            putString("ai_voice_url_v1", s.voiceServerUrl)
+            putString("ai_voice_model_v1", s.voiceServerModel)
+            putString("ai_voice_voice_v1", s.voiceServerVoice)
             putString("ai_service_url_v1", s.aiServiceUrl)
             putBoolean("ai_play_voice_v1", s.aiPlayVoice)
             putBoolean("ai_show_text_v1", s.aiShowText)
@@ -407,11 +572,15 @@ class SettingsStore(context: Context) {
             putInt("screen_height_v1", s.screenHeight)
             putInt("screen_distance_v1", s.screenDistance)
             putInt("screen_on_time_v1", s.screenOnTimeSec)
+            putInt("head_sens_v1", s.headSensitivity)
+            putBoolean("eco_mode_v1", s.ecoMode)
+            putBoolean("monocular_v1", s.monocular)
+            putString("monocular_eye_v1", s.monocularEye.name)
             apply()
         }
     }
 
-    private fun loadScripts(): List<TeleprompterScript> {
+    private fun loadScripts(language: AppLanguage): List<TeleprompterScript> {
         val raw = prefs.getString("tele_scripts_json", null)
         if (raw != null) {
             runCatching {
@@ -422,17 +591,6 @@ class SettingsStore(context: Context) {
                 }
             }
         }
-        return listOf(
-            TeleprompterScript(
-                id = "demo_en",
-                title = "Welcome Pitch (English)",
-                content = "Welcome to OpenMemo.\nYour smart glasses are now completely free.\nUse volume keys or auto-scroll to pace your delivery smoothly.\nSpeak naturally and maintain eye contact with your audience."
-            ),
-            TeleprompterScript(
-                id = "demo_he",
-                title = "טסט טלפרומפטר בעברית",
-                content = "שלום וברוכים הבאים ל-OpenMemo!\nהמשקפיים מציגים עברית בצורה טבעית לחלוטין.\nאפשר לעבור עמוד עם כפתורי הווליום או לגלול אוטומטית.\nכל השליטה בידיים שלך בלי שרתים חיצוניים."
-            )
-        )
+        return listOf(demoTeleprompterScript(language))
     }
 }

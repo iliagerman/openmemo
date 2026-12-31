@@ -1,6 +1,7 @@
 package com.openmemo.glasses.protocol
 
 import com.openmemo.glasses.data.AppSettings
+import com.openmemo.glasses.data.Eye
 import com.openmemo.glasses.data.GlassesShortcut
 import com.openmemo.glasses.ui.changeQuickMenuSlot
 import kotlinx.coroutines.runBlocking
@@ -20,6 +21,20 @@ class NativeSettingsTests {
         val pkg = received.mapNotNull { it.fullPackage }.single()
         assertEquals(0, pkg.metadataObjects().single().getInt("bat"))
         assertEquals(listOf(1, 4, 3), pkg.reportedShortcutSlots())
+    }
+
+    /** The glasses report their own menu language as a position in [FirmwareLanguages.LIST]. */
+    @Test fun statusReplyReportsTheGlassesOwnLanguageIndex() {
+        val stock = javaClass.getResource("/native-settings/stock-status.json")!!.readText()
+        assertEquals(0, status(stock).reportedFirmwareLanguage())
+        assertEquals(3, status("""{"lang":3}""").reportedFirmwareLanguage())
+        for (value in listOf("{}", "not json", """{"lang":"en"}""", """{"lang":null}""", """{"lang":1.5}""",
+            """{"lang":256}""", """{"lang":-1}""", """{"language":3}""")) {
+            assertNull(value, status(value).reportedFirmwareLanguage())
+        }
+        val pkg = status("""{"lang":3}""")
+        assertNull(pkg.copy(commandId = 0x28).reportedFirmwareLanguage())
+        assertNull(pkg.copy(serviceId = 2).reportedFirmwareLanguage())
     }
 
     @Test fun statusReaderKeepsUnlistedIdsButNeverGuessesMissingOrMalformedSlots() {
@@ -45,6 +60,67 @@ class NativeSettingsTests {
         assertEquals(expected, before.withDisplayStatus(fields))
         assertEquals(before, before.withDisplayStatus(JSONObject("""{"brt":99,"autobrt":null,"pos":-1,"hd_screenon":1}""")))
         assertEquals(expected, before.withDisplayStatus(JSONObject("""{"screenHeight":2,"screenDistance":3,"brightness":5,"autoBrightness":1,"screenOnTime":15}""")))
+    }
+
+    @Test fun headSensitivityTravelsAsTheGlassesCountIt_andReadsBack() {
+        // The official app's 4 went out as 3 and came back as head_sens 3 (HCI capture, firmware 1.0.4.127).
+        assertEquals(listOf(0x01, 0x6B, 3), MemoProtocol.setHeadSensitivity(4).let { listOf(it.serviceId, it.commandId, it.bodyFields.single().asUint8()) })
+        assertEquals(0, MemoProtocol.setHeadSensitivity(0).bodyFields.single().asUint8())
+        assertEquals(4, MemoProtocol.setHeadSensitivity(9).bodyFields.single().asUint8())
+        assertEquals(4, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject("""{"head_sens":3}""")).headSensitivity)
+        for (bad in listOf("""{"head_sens":5}""", """{"head_sens":-1}""", """{"head_sens":"3"}""", "{}")) {
+            assertEquals(bad, 2, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject(bad)).headSensitivity)
+        }
+        // Only the stock settings reply carries it.
+        assertEquals(2, AppSettings(headSensitivity = 2).withDisplayStatus(JSONObject("""{"head_sens":3}"""), stock = false).headSensitivity)
+    }
+
+    @Test fun theTimeSyncMatchesTheOfficialAppsPacket() {
+        // 10:01:11 PST on 2026-12-30 with DD/MM and a 24-hour clock (HCI capture, firmware 1.0.4.127).
+        val pkg = MemoProtocol.syncTime(1_798_653_671_714L, java.util.TimeZone.getTimeZone("America/Los_Angeles"), clock24h = true, dateDayFirst = true)
+        assertEquals(0x01 to 0x03, pkg.serviceId to pkg.commandId)
+        val f = pkg.bodyFields
+        assertEquals(6, f.size)
+        assertEquals(TlvType.TIMESTAMP.code, f[0].type)
+        assertEquals(listOf(0x6b, 0x34, 0xd6, 0x67), f[0].value.map { it.toInt() and 0xFF }) // local time as Unix seconds
+        assertEquals(listOf(1, 1, 1), f.subList(1, 4).map { it.asUint8() })
+        assertEquals(listOf(0, 240), f[4].value.map { it.toInt() and 0xFF })
+        assertEquals("android-V1.3.87", f[5].asUtf8())
+        // 12-hour, month first: the official app's MM/DD, 12-hour packet.
+        val other = MemoProtocol.syncTime(1_798_653_687_787L, java.util.TimeZone.getTimeZone("America/Los_Angeles"), clock24h = false, dateDayFirst = false)
+        assertEquals(listOf(0, 0), other.bodyFields.subList(1, 3).map { it.asUint8() })
+    }
+
+    @Test fun clockStylesGoOutTwice_inTheOfficialAppsOrder() {
+        assertEquals(listOf(4, 3, 1, 2), ClockStyle.entries.map { it.id })
+        val sent = MemoProtocol.setDashboardTimeStyle(ClockStyle.ANALOG.id)
+        assertEquals(listOf(0x02 to 0x01, 0x02 to 0x02), sent.map { it.serviceId to it.commandId })
+        assertEquals(listOf(1, 1), sent.map { it.bodyFields.single().asUint8() })
+        assertNull(ClockStyle.byId(0)) // none set from OpenMemo yet
+        assertNull(ClockStyle.byId(99))
+    }
+
+    @Test fun theClockFormatReadsBack_theDateFormatDoesNot() {
+        assertEquals(false, AppSettings(clock24h = true).withDisplayStatus(JSONObject("""{"tf":0}""")).clock24h)
+        assertEquals(true, AppSettings(clock24h = false).withDisplayStatus(JSONObject("""{"tf":1}""")).clock24h)
+        assertEquals(true, AppSettings(clock24h = true).withDisplayStatus(JSONObject("""{"tf":2}""")).clock24h)
+        val stock = JSONObject(javaClass.getResource("/native-settings/stock-status.json")!!.readText())
+        assertEquals(true, AppSettings(dateDayFirst = true).withDisplayStatus(stock).dateDayFirst)
+    }
+
+    @Test fun ecoAndMonocularSendWhatTheOfficialAppSends_andReadBack() {
+        // HCI capture, firmware 1.0.4.127: 2A on/off; 2B 2 = left (the default), 1 = right, 0 = both sides.
+        assertEquals(listOf(0x2A, 1), MemoProtocol.setEcoMode(true).let { listOf(it.commandId, it.bodyFields.single().asUint8()) })
+        assertEquals(listOf(2, 1, 0), listOf(Eye.LEFT, Eye.RIGHT, null).map { MemoProtocol.setMonocular(it).bodyFields.single().asUint8() })
+        assertEquals(0x2B, MemoProtocol.setMonocular(null).commandId)
+        val read = AppSettings().withDisplayStatus(JSONObject("""{"psm":1,"sdm":1}"""))
+        assertEquals(listOf(true, true), listOf(read.ecoMode, read.monocular))
+        assertEquals(Eye.RIGHT, read.monocularEye)
+        val bothSides = read.withDisplayStatus(JSONObject("""{"psm":1,"sdm":0}"""))
+        assertEquals(false, bothSides.monocular)
+        assertEquals(Eye.RIGHT, bothSides.monocularEye) // remembered for the next time it's turned on
+        assertEquals(read, read.withDisplayStatus(JSONObject("""{"psm":3,"sdm":7}""")))
+        assertEquals(read, read.withDisplayStatus(JSONObject("""{"psm":0,"sdm":0}"""), stock = false))
     }
 
     @Test fun changingOneSlotPreservesOtherReportedIdsAndRequiresReadback() = runBlocking {
@@ -74,5 +150,22 @@ class NativeSettingsTests {
 
     @Test fun reconnectQueriesSettingsNotUsageReporting() {
         assertEquals(DataPackage(0x01, 0x06, emptyList()), MemoProtocol.queryDeviceStatus())
+    }
+
+    /** Frames the official app sent when the language was changed, from an HCI capture on firmware 1.0.4.127. */
+    @Test fun menuLanguageMatchesTheOfficialAppsFrames() {
+        val captured = mapOf(
+            0x1D to (7 to "fa00000e1d01080800000107013e"), // Español
+            0x1E to (2 to "fa00000e1e01080800000102013a"), // English
+            0x20 to (5 to "fa00000e2001080800000105013f")  // Deutsch
+        )
+        for ((eventId, pair) in captured) {
+            val (index, hex) = pair
+            val frame = TlvCodec.encodePackage(MemoProtocol.setMenuLanguage(index), eventId).single()
+            assertEquals(hex, frame.joinToString("") { "%02x".format(it) })
+        }
+        assertEquals("Español (Spanish)", FirmwareLanguages.LIST[7].label)
+        assertEquals("English", FirmwareLanguages.LIST[2].label)
+        assertEquals("Deutsch (German)", FirmwareLanguages.LIST[5].label)
     }
 }

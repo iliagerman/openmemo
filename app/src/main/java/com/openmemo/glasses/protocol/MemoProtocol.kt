@@ -33,6 +33,25 @@ object MemoProtocol {
     fun queryDeviceInfo() = DataPackage(SVC_SYSTEM, 0x02, emptyList())
     fun queryDeviceStatus() = DataPackage(SVC_SYSTEM, 0x06, emptyList())
 
+    /**
+     * Sets the glasses' clock (0x01 / 0x03), with how they show it. As the official app sends it on connect and
+     * when a format changes (**HCI capture** on 1.0.4.127): the local wall-clock time as Unix seconds, 1 for a
+     * 24-hour clock, 1 for day-first dates, then three fields it always sends the same, copied as they are.
+     */
+    fun syncTime(nowMs: Long, zone: java.util.TimeZone, clock24h: Boolean, dateDayFirst: Boolean) = DataPackage(
+        SVC_SYSTEM, 0x03, listOf(
+            TlvField.timestamp((nowMs + zone.getOffset(nowMs)) / 1000),
+            TlvField.int8(if (clock24h) 1 else 0),
+            TlvField.int8(if (dateDayFirst) 1 else 0),
+            TlvField.int8(1),
+            TlvField.int16(240),
+            TlvField.string(OFFICIAL_APP_VERSION)
+        )
+    )
+
+    /** The client the official app names in its time sync; the meaning to the firmware is unknown, so it's kept. */
+    private const val OFFICIAL_APP_VERSION = "android-V1.3.87"
+
     /** Keepalive heartbeat (0x01 / 0x7B). */
     fun heartbeat() = DataPackage(SVC_SYSTEM, 0x7B, emptyList())
 
@@ -82,6 +101,30 @@ object MemoProtocol {
 
     /** Virtual image distance 0..8 = 1.0 m .. 5.0 m in 0.5 m steps (0x01 / 0x0B). */
     fun setScreenDistance(level: Int) = DataPackage(SVC_SYSTEM, 0x0B, listOf(TlvField.int8(level.coerceIn(0, 8))))
+
+    /**
+     * The glasses' own menu language (0x01 / 0x08, Int8): an index into [FirmwareLanguages.LIST], which is
+     * MemoMind's menu order counted from 0. **verified** from an HCI capture of the official app on firmware
+     * 1.0.4.127: Español sent 7, English 2, Deutsch 5, each ACKed with status 0. The 0x01/0x06 reply reports
+     * the same index as `lang`.
+     */
+    fun setMenuLanguage(index: Int) =
+        DataPackage(SVC_SYSTEM, 0x08, listOf(TlvField.int8(index.coerceIn(0, FirmwareLanguages.LIST.lastIndex))))
+
+    /**
+     * Head movement sensitivity for Quick Launch, [level] 1 (low) to 5 (high) as the official app shows it; the
+     * glasses take 0..4 (0x01 / 0x6B) and report it back as `head_sens`. **HCI capture** of the official app.
+     */
+    fun setHeadSensitivity(level: Int) = DataPackage(SVC_SYSTEM, 0x6B, listOf(TlvField.int8(level.coerceIn(1, 5) - 1)))
+
+    /**
+     * Eco mode (0x01 / 0x2A), read back as `psm`. The official app follows it with the wake word: off when eco
+     * turns on, back on when it turns off, then monocular display off. **HCI capture** on 1.0.4.127.
+     */
+    fun setEcoMode(on: Boolean) = DataPackage(SVC_SYSTEM, 0x2A, listOf(TlvField.int8(if (on) 1 else 0)))
+
+    /** Monocular display (0x01 / 0x2B): null = both sides, else the side left on. Read back as `sdm`. **HCI capture** */
+    fun setMonocular(eye: com.openmemo.glasses.data.Eye?) = DataPackage(SVC_SYSTEM, 0x2B, listOf(TlvField.int8(eye?.id ?: 0)))
 
     /** Seconds the screen stays on, 5..20 (0x01 / 0x16). */
     fun setScreenOnTime(seconds: Int) = DataPackage(SVC_SYSTEM, 0x16, listOf(TlvField.int8(seconds.coerceIn(5, 20))))
@@ -181,57 +224,79 @@ object MemoProtocol {
 
     // --- Dashboard / Wake Screen (SVC_DASHBOARD = 0x02) ---
 
-    /** Time style on wake screen: 1, 2, or 3 (0x02 / 0x01). */
-    fun setDashboardTimeStyle(style: Int) = DataPackage(
-        SVC_DASHBOARD, 0x01, listOf(TlvField.int8(style.coerceIn(1, 3)))
-    )
+    /**
+     * The clock style on the glasses' Home screen ([ClockStyle] id). The official app sends 0x02/0x01, then
+     * 0x02/0x02, with the same id (**HCI capture** on 1.0.4.127); the glasses don't report it back.
+     */
+    fun setDashboardTimeStyle(style: Int): List<DataPackage> {
+        val id = TlvField.int8(style.coerceIn(1, 4))
+        return listOf(DataPackage(SVC_DASHBOARD, 0x01, listOf(id)), DataPackage(SVC_DASHBOARD, 0x02, listOf(id)))
+    }
 
     /** Select a built-in Home card independently of its place in the visible order (stock 1.0.4.83). */
     fun setDashboardCards(layout: DashboardLayout) = DataPackage(
         SVC_DASHBOARD, 0x07, listOf(
-            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.order.map { it.id }).toString())
+            TlvField.int8(layout.selected.id), TlvField.json("[]"), TlvField.json(JSONArray(layout.wireOrder()).toString())
         )
     )
 
-    /** Display custom todo / wake menu items on glasses (0x02 / 0x0E: INT8(1) + JSON {"data":[...]}). */
-    fun displayTodoList(items: List<Pair<Int, String>>): DataPackage {
-        val arr = JSONArray()
-        for ((id, text) in items.take(30)) {
-            arr.put(JSONObject().apply {
-                put("id", id.coerceAtLeast(1))
-                put("text", text)
-            })
-        }
-        val wrapper = JSONObject().put("data", arr)
-        return DataPackage(
-            SVC_DASHBOARD,
-            0x0E,
-            listOf(TlvField.int8(1), TlvField.json(wrapper.toString()))
-        )
-    }
-
     /**
      * Push Android Calendar events to glasses Dashboard C-area (`0x02 / 0x08`):
-     *   TLV[0]: INT8 (10 = calendar events, 11 = calendar empty/upcoming flag)
-     *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": startEpochSec, "c": "HH:mm-HH:mm | location"}
+     *   TLV[0]: INT8 card id: the Calendar card, 11 ([DashboardCard.CALENDAR]); an empty list shows
+     *           "No schedule for the coming week". Events sent as 10 don't show on firmware 1.0.4.127.
+     *   TLV[1]: JSON array of {"id": Int, "ti": title, "ts": the time as shown, e.g. "13:51 – 14:51", "c": location}.
+     *   As the official app sends it (HCI capture, 1.0.4.127); the glasses print `ts` under the title as it is.
      */
-    fun pushCalendarEvents(events: List<CalendarEventPayload>): DataPackage {
+    fun pushCalendarEvents(events: List<CalendarEventPayload>, reply: Boolean = false): DataPackage {
         val arr = JSONArray()
         for (ev in events.take(15)) {
             arr.put(JSONObject().apply {
                 put("id", ev.id)
                 put("ti", ev.title)
-                put("ts", ev.startEpochSec)
-                put("c", ev.subtitle)
+                put("ts", ev.time)
+                put("c", ev.location)
             })
         }
-        val slotType = if (events.isEmpty()) 11 else 10
+        val slotType = DashboardCard.CALENDAR.id
+        // Opening the card on the glasses asks for its events (0x02/0x10 [11, 15]); the answer is the same list
+        // as 0x02/0x11 (HCI capture of the official app). Without it the glasses say "Loading timed out".
         return DataPackage(
             SVC_DASHBOARD,
-            0x08,
+            if (reply) 0x11 else 0x08,
             listOf(TlvField.int8(slotType), TlvField.json(arr.toString()))
         )
     }
+
+    /**
+     * Fill the To-Do card (`0x02 / 0x08`, card 9) with open to-dos, as the official app does (HCI capture, 1.0.4.127):
+     * a JSON array of {"id": Int, "ti": text, "ts": the due date as shown, e.g. "Dec 8 All Day" or "", "c": "",
+     * "do": 0}. [reply] answers the glasses opening the card (`0x02/0x10` [9, 15]) with the same list as `0x11`.
+     * A to-do ticked off on the glasses comes back as `0x02/0x12` with its id ([todoDoneAck]).
+     */
+    fun pushTodos(todos: List<TodoPayload>, reply: Boolean = false): DataPackage {
+        val arr = JSONArray()
+        for (t in todos.take(15)) {
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("ti", t.title)
+                put("ts", t.due)
+                put("c", "")
+                put("do", 0)
+            })
+        }
+        return DataPackage(
+            SVC_DASHBOARD,
+            if (reply) 0x11 else 0x08,
+            listOf(TlvField.int8(DashboardCard.TODO.id), TlvField.json(arr.toString()))
+        )
+    }
+
+    /**
+     * Confirms a to-do ticked off on the glasses (`0x02/0x12` [9, 2, {"id","status":1}]) by echoing it as `0x02/0x13`,
+     * as the official app does before it sends the card's list again without that to-do (HCI capture).
+     */
+    fun todoDoneAck(card: Int, kind: Int, json: String): DataPackage =
+        DataPackage(SVC_DASHBOARD, 0x13, listOf(TlvField.int8(card), TlvField.int8(kind), TlvField.json(json)))
 
     // --- Live Display / Translate Text Stream (SVC_TRANSLATE = 0x03) ---
 
@@ -407,8 +472,11 @@ object MemoProtocol {
 
     /**
      * Exact MemoMind notification packet (0x05 / 0x01):
-     *   TLV[0]: INT8 (1 = show, 0 = dismiss)
-     *   TLV[1]: JSON {"id", "a": appName, "type": 1, "ts": unixSec, "c": content, "ti": title, "pkg_name": pkg, "nd": 0}
+     *   TLV[0]: INT8 how to show it: 1 the full text, 3 only the app's icon while the glasses' screen is off
+     *           (the official app's Full Text and Icon styles, **HCI capture** on 1.0.4.127)
+     *   TLV[1]: JSON {"id", "a": appName, "type", "ts": unixSec, "c": content, "ti": title, "pkg_name": pkg, "nd"}
+     * The official app sends app notifications as type 0 and sets "nd" to 1 while the phone is unlocked with its
+     * screen on, which the glasses save to their list without popping up (**HCI capture**).
      */
     fun sendNotification(
         id: Int,
@@ -416,9 +484,10 @@ object MemoProtocol {
         title: String,
         content: String,
         packageName: String,
-        type: Int = 1,
+        type: Int = 0,
         timestampSeconds: Long = System.currentTimeMillis() / 1000L,
-        action: Int = 1
+        action: Int = NOTIFY_FULL_TEXT,
+        silent: Boolean = false
     ): DataPackage {
         val json = JSONObject().apply {
             put("id", id)
@@ -428,7 +497,7 @@ object MemoProtocol {
             put("c", content)
             put("ti", title)
             put("pkg_name", packageName)
-            put("nd", 0)
+            put("nd", if (silent) 1 else 0)
         }
         return DataPackage(
             SVC_NOTIFICATION,
@@ -444,8 +513,24 @@ object MemoProtocol {
         listOf(TlvField.int8(2), TlvField.json("[]"))
     )
 
-    /** Notification banner style (0x05 / 0x03) and scroll speed (0x05 / 0x04). */
-    fun setNotificationStyle(style: Int) = DataPackage(SVC_NOTIFICATION, 0x03, listOf(TlvField.int8(style)))
+    /** [sendNotification] styles: the full text, or only the app's icon while the glasses' screen is off. */
+    const val NOTIFY_FULL_TEXT = 1
+    const val NOTIFY_ICON = 3
+
+    /**
+     * Whether the phone forwards notifications (0x05 / 0x03, Int8 1 or 0). The official app sends it on connect and
+     * when its Notifications switch changes (**HCI capture** on 1.0.4.127); without 1 the glasses' Notifications
+     * menu doesn't keep what arrives.
+     */
+    fun setNotificationsEnabled(on: Boolean) = DataPackage(SVC_NOTIFICATION, 0x03, listOf(TlvField.int8(if (on) 1 else 0)))
+
+    /**
+     * Minutes after the Notifications menu is opened before the glasses clear what it showed (0x01 / 0x93, Int8;
+     * 0 never). The official app's Auto Clear offers 5, 10, 15 and None (**HCI capture** on 1.0.4.127).
+     */
+    fun setNotificationAutoClear(minutes: Int) = DataPackage(SVC_SYSTEM, 0x93, listOf(TlvField.int8(minutes.coerceIn(0, 120))))
+
+    /** Notification scroll speed (0x05 / 0x04). */
     fun setNotificationSpeed(speed: Int) = DataPackage(SVC_NOTIFICATION, 0x04, listOf(TlvField.int8(speed)))
 
     // --- Voice AI / KWS (SVC_VOICE_AI = 0x0C) ---
@@ -533,9 +618,17 @@ data class GlyphUploadEntry(
     val bitmap1bpp: ByteArray
 )
 
+/** One open to-do for the glasses' To-Do card: [due] is the text they print under it, empty when it has no date. */
+data class TodoPayload(
+    val id: Int,
+    val title: String,
+    val due: String
+)
+
+/** One calendar event for the glasses: [time] is the text they print under the title, [location] may be empty. */
 data class CalendarEventPayload(
     val id: Int,
     val title: String,
-    val startEpochSec: Long,
-    val subtitle: String
+    val time: String,
+    val location: String
 )

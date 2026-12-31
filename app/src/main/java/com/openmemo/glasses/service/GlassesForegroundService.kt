@@ -27,6 +27,7 @@ import com.openmemo.glasses.bluetooth.ConnectionState
 import com.openmemo.glasses.bluetooth.GlassesEvent
 import com.openmemo.glasses.data.LongPressAction
 import com.openmemo.glasses.data.GlassesShortcut
+import com.openmemo.glasses.protocol.DashboardCard
 import com.openmemo.glasses.protocol.MemoProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,8 @@ class GlassesForegroundService : Service() {
         const val ACTION_DEBUG_UTTERANCE = "com.openmemo.glasses.DEBUG_UTTERANCE"
         const val ACTION_DEBUG_SHORTCUT = "com.openmemo.glasses.DEBUG_SHORTCUT"
         const val ACTION_DEBUG_LONG_PRESS = "com.openmemo.glasses.DEBUG_LONG_PRESS"
+        private const val GESTURE_CLOSE_VIEW = 5
+        private const val LONG_PRESS_DEBOUNCE_MS = 1_500L
         const val ACTION_DEBUG_RECOGNIZE_WAV = "com.openmemo.glasses.DEBUG_RECOGNIZE_WAV"
 
         /** True when this service holds the microphone type, so the app may record in the background. */
@@ -196,6 +199,9 @@ class GlassesForegroundService : Service() {
                     if (app.settingsStore.settings.value.calendarSyncEnabled) {
                         scope.launch { app.calendarSync.syncToGlasses() }
                     }
+                    if (app.settingsStore.settings.value.todoListKey.isNotEmpty()) {
+                        scope.launch { app.todoSync.syncToGlasses() }
+                    }
                 }
                 lastConnState = st.state
                 val text = when (st.state) {
@@ -218,9 +224,23 @@ class GlassesForegroundService : Service() {
             app.transport.events.collect { event ->
                 when (event) {
                     is GlassesEvent.KwsTriggered -> {
-                        handleGlassesLongPress(app)
+                        if (!recentLongPress()) handleGlassesLongPress(app)
+                    }
+                    // In the answer view (teleprompter) the glasses take a long-press as "close", and report it
+                    // as this gesture instead of 0x0C/0x20. The answer keeps playing; the next press asks.
+                    is GlassesEvent.TempleGesture -> if (event.code == GESTURE_CLOSE_VIEW) {
+                        recentLongPress()
+                        app.replyPlayer.onAnswerViewClosed()
                     }
                     is GlassesEvent.ShortcutPressed -> handleShortcut(app, event.shortcutId)
+                    // The Calendar card was opened on the glasses: answer with its events, or it times out.
+                    is GlassesEvent.CardDataRequest -> when (event.card) {
+                        DashboardCard.CALENDAR.id -> scope.launch { app.calendarSync.syncToGlasses(reply = true) }
+                        DashboardCard.TODO.id -> scope.launch { app.todoSync.syncToGlasses(reply = true) }
+                    }
+                    is GlassesEvent.CardItemDone -> if (event.card == DashboardCard.TODO.id) {
+                        scope.launch { app.todoSync.onTickedOff(event) }
+                    }
                     is GlassesEvent.MemoMemoryRequest -> {
                         // Memo Memory switched on the glasses: run our all-day recording instead of the official cloud one.
                         Log.i("OpenMemoMemory", "glasses asked for Memo Memory ${if (event.on) "on" else "off"}")
@@ -261,6 +281,16 @@ class GlassesForegroundService : Service() {
         app.settingsStore.update { it.copy(brightness = (it.brightness + delta).coerceIn(0, 100)) }
         val s = app.settingsStore.settings.value
         app.transport.sendNoWait(MemoProtocol.setDisplaySettings(s.brightness, s.verticalPosition, s.focalDistance))
+    }
+
+    private var lastLongPressAtMs = 0L
+
+    /** One press can arrive as both events; the second within a moment is the same press. */
+    private fun recentLongPress(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val recent = now - lastLongPressAtMs < LONG_PRESS_DEBOUNCE_MS
+        if (!recent) lastLongPressAtMs = now
+        return recent
     }
 
     private fun handleGlassesLongPress(app: OpenMemoApp) {
