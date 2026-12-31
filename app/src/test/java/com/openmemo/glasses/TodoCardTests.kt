@@ -54,7 +54,8 @@ class TodoCardTests {
         // 0x02/0x12 [9, 2, {"id":2,"status":1}] with the JSON's trailing NUL (HCI capture).
         val done = parseCardItemDone(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":1}\u0000")))!!
         assertEquals(listOf(9, 2, 2), listOf(done.card, done.kind, done.itemId))
-        assertEquals("{\"id\":2,\"status\":1}", done.json)
+        // Echoed unchanged: without the NUL the glasses answer "invalid dashboard tlv" and the to-do stays grey.
+        assertEquals("{\"id\":2,\"status\":1}\u0000", done.json)
         assertNull(parseCardItemDone(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":0}"))))
     }
 }

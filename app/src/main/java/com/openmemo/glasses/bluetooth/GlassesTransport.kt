@@ -87,7 +87,8 @@ sealed class GlassesEvent {
     data class CardDataRequest(val card: Int, val count: Int) : GlassesEvent()
     /**
      * 0x02/0x12 [card, kind, {"id","status":1}]: an item was ticked off on the glasses (seen: the To-Do card, 9, kind 2).
-     * [json] is the glasses' own text, to echo back as 0x02/0x13; [itemId] is the id the phone gave the item.
+     * [json] is the glasses' own text, trailing NUL included, to echo back unchanged as 0x02/0x13; [itemId] is the id
+     * the phone gave the item.
      */
     data class CardItemDone(val card: Int, val kind: Int, val itemId: Int, val json: String) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
@@ -112,8 +113,9 @@ sealed class GlassesEvent {
 /** Reads 0x02/0x12 [card, kind, {"id","status"}]; null unless it reports an item done (status 1). */
 internal fun parseCardItemDone(fields: List<TlvField>): GlassesEvent.CardItemDone? {
     if (fields.size < 3) return null
-    val json = fields[2].asUtf8().trimEnd('\u0000')
-    val obj = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return null
+    // Kept as sent, with its trailing NUL: the glasses reject the echo without it ("invalid dashboard tlv").
+    val json = fields[2].asUtf8()
+    val obj = runCatching { org.json.JSONObject(json.trimEnd('\u0000')) }.getOrNull() ?: return null
     if (obj.optInt("status", 0) != 1 || !obj.has("id")) return null
     return GlassesEvent.CardItemDone(fields[0].asUint8(), fields[1].asUint8(), obj.getInt("id"), json)
 }
