@@ -101,6 +101,9 @@ fun RoundIconButton(icon: ImageVector, description: String, onClick: () -> Unit)
 /** Opens Settings; provided by the app's root around the tabs. */
 val LocalOpenSettings = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Opens one settings page straight away (Back returns to the tab). */
+val LocalOpenSettingsPage = staticCompositionLocalOf<((SettingsPage) -> Unit)?> { null }
+
 /** Rounded card holding a group of rows. */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -279,3 +282,22 @@ fun Modifier.entrance(index: Int): Modifier {
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(480, delayMillis = 40 + index * 55, easing = FastOutSlowInEasing)) }
     return graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 14.dp.toPx() }
 }
+
+/**
+ * Hides what is typed into a secret field. While the field is empty and a secret is already [saved], it shows
+ * dots, so the field doesn't look as if nothing were stored; typing replaces the saved secret.
+ */
+data class SavedSecretMask(val saved: Boolean) : androidx.compose.ui.text.input.VisualTransformation {
+    override fun filter(text: androidx.compose.ui.text.AnnotatedString): androidx.compose.ui.text.input.TransformedText {
+        if (text.isNotEmpty() || !saved) return androidx.compose.ui.text.input.PasswordVisualTransformation().filter(text)
+        return androidx.compose.ui.text.input.TransformedText(
+            androidx.compose.ui.text.AnnotatedString(SAVED_SECRET_DOTS),
+            object : androidx.compose.ui.text.input.OffsetMapping {
+                override fun originalToTransformed(offset: Int) = 0
+                override fun transformedToOriginal(offset: Int) = 0
+            }
+        )
+    }
+}
+
+const val SAVED_SECRET_DOTS = "••••••••"

@@ -3,15 +3,38 @@ package com.openmemo.glasses.protocol
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class DashboardCard(val id: Int, val label: String) {
-    NOTIFICATIONS(2, "Notifications"), CALENDAR(10, "Calendar"), STOCKS(4, "Stocks"), NEWS(6, "News"),
-    IDEA_NOTES(8, "Idea Notes"), MEDIA(12, "Media / lyrics"), TODO(9, "To-Do")
+/** The clock styles in the official app's order, by firmware id, named for what they look like. */
+enum class ClockStyle(val id: Int, val label: String) {
+    OUTLINE(4, "Outline"), BOLD(3, "Bold, with card icons"), ANALOG(1, "Analog"), SEGMENT(2, "Segment");
+
+    companion object {
+        /** The style with [id], or null when none was set from OpenMemo (0). */
+        fun byId(id: Int) = entries.firstOrNull { it.id == id }
+    }
 }
 
-/** The phone's proposed Home cards, not a layout read from the glasses. */
+/**
+ * Home cards by firmware id. The firmware draws 10 and 11 the same (`cstyle_sche`); the official app sends
+ * Calendar as 11 on 1.0.4.127, so OpenMemo does too, and still reads 10 from drafts saved before.
+ */
+enum class DashboardCard(val id: Int, val label: String) {
+    NOTIFICATIONS(2, "Notifications"), CALENDAR(11, "Calendar"), STOCKS(4, "Stocks"), NEWS(6, "News"),
+    IDEA_NOTES(8, "Idea Notes"), MEDIA(12, "Media / lyrics"), TODO(9, "To-Do");
+
+    companion object {
+        /** The card with [id], counting Calendar's older id 10. */
+        fun byId(id: Any?): DashboardCard = if (id == 10) CALENDAR else entries.single { it.id == id }
+    }
+}
+
+/**
+ * The phone's proposed Home cards, not a layout read from the glasses. [menuEntry] puts the function menu's entry
+ * after the cards (firmware card 14), as the official app's "Show function menu entry" does; it doesn't count as a card.
+ */
 data class DashboardLayout(
     val selected: DashboardCard = DashboardCard.NOTIFICATIONS,
-    val order: List<DashboardCard> = listOf(DashboardCard.NOTIFICATIONS, DashboardCard.CALENDAR, DashboardCard.STOCKS, DashboardCard.NEWS)
+    val order: List<DashboardCard> = listOf(DashboardCard.NOTIFICATIONS, DashboardCard.CALENDAR, DashboardCard.STOCKS, DashboardCard.NEWS),
+    val menuEntry: Boolean = true
 ) {
     init {
         require(order.size in 1..4 && order.distinct().size == order.size && selected in order) {
@@ -33,14 +56,24 @@ data class DashboardLayout(
         return copy(selected = if (selected == card) remaining.first() else selected, order = remaining)
     }
 
-    fun toJson(): String = JSONObject().put("selected", selected.id).put("order", JSONArray(order.map { it.id })).toString()
+    /** The card ids the glasses get, in order, with the function menu entry last when it's shown. */
+    fun wireOrder(): List<Int> = order.map { it.id } + if (menuEntry) listOf(MENU_ENTRY_ID) else emptyList()
+
+    fun toJson(): String =
+        JSONObject().put("selected", selected.id).put("order", JSONArray(order.map { it.id })).put("menu", menuEntry).toString()
 
     companion object {
+        /** The function menu's entry; the firmware draws it as `cstyle_shortcut`. */
+        const val MENU_ENTRY_ID = 14
+
         fun fromJson(text: String): DashboardLayout {
             val obj = JSONObject(text)
-            fun card(value: Any?) = DashboardCard.entries.single { it.id == value }
             val order = obj.getJSONArray("order")
-            return DashboardLayout(card(obj.get("selected")), List(order.length()) { card(order.get(it)) })
+            return DashboardLayout(
+                DashboardCard.byId(obj.get("selected")), List(order.length()) { DashboardCard.byId(order.get(it)) },
+                // Drafts saved before this switch: on, as on the glasses until OpenMemo's Apply left it out.
+                menuEntry = obj.optBoolean("menu", true)
+            )
         }
     }
 }

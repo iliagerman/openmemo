@@ -6,12 +6,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.openmemo.glasses.OpenMemoApp
 
 /**
- * An app shown under the Apps tab. Each plugin is a folder in plugins/ (committed, every build) or
- * local-plugins/ (git-ignored, personal build); Gradle lists them in the generated `Plugins.all`.
+ * An app shown on More, or in the bottom bar if the user puts it there. Each plugin is a folder in plugins/
+ * (committed, every build) or local-plugins/ (git-ignored, personal build); Gradle lists them in the
+ * generated `Plugins.all`.
  * See docs/PLUGINS.md.
  */
 interface OpenMemoPlugin {
     val title: String
+    /** One line shown in Settings → App layout. */
     val subtitle: String
     val icon: ImageVector
 

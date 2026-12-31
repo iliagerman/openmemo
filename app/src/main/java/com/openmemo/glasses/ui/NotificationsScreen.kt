@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
+import com.openmemo.glasses.protocol.MemoProtocol
 import com.openmemo.glasses.service.CapturedNotification
 import com.openmemo.glasses.service.MemoNotificationListener
 import com.openmemo.glasses.service.NotificationBridge
@@ -77,6 +78,7 @@ fun NotificationsScreen(app: OpenMemoApp) {
     val notifications by NotificationBridge.items.collectAsState()
     val listenerConnected by NotificationBridge.listenerConnected.collectAsState()
     val scope = rememberCoroutineScope()
+    val apply = rememberGlassesApply(app)
 
     var replyingTo by remember { mutableStateOf<CapturedNotification?>(null) }
     var appSearch by remember { mutableStateOf("") }
@@ -135,7 +137,7 @@ fun NotificationsScreen(app: OpenMemoApp) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (listenerConnected) "Notification Access: ACTIVE" else "Notification Access: OFF",
-                        color = if (listenerConnected) Accent else WarnAmber,
+                        color = if (listenerConnected) OkGreen else WarnAmber,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
@@ -161,7 +163,30 @@ fun NotificationsScreen(app: OpenMemoApp) {
             Spacer(Modifier.height(8.dp))
             SettingToggle("Forward notifications to glasses", settings.notificationsEnabled) { v ->
                 app.settingsStore.update { it.copy(notificationsEnabled = v) }
+                // The glasses' Notifications menu only keeps what arrives while they're told notifications are on.
+                apply.send(MemoProtocol.setNotificationsEnabled(v))
             }
+            ChoiceRow(
+                "On the glasses",
+                listOf(false, true),
+                settings.notifIconStyle,
+                label = { if (it) "Icon while the screen is off" else "Full text" }
+            ) { v ->
+                app.settingsStore.update { it.copy(notifIconStyle = v) }
+            }
+            SettingToggle("Don't pop up while the phone is in use (still saved on the glasses)", settings.notifQuietWhilePhoneInUse) { v ->
+                app.settingsStore.update { it.copy(notifQuietWhilePhoneInUse = v) }
+            }
+            ChoiceRow(
+                "Clear the Notifications menu",
+                listOf(5, 10, 15, 0),
+                settings.notifAutoClearMin,
+                label = { if (it == 0) "Never" else "$it min after opening it" }
+            ) { v ->
+                app.settingsStore.update { it.copy(notifAutoClearMin = v) }
+                apply.send(MemoProtocol.setNotificationAutoClear(v))
+            }
+            ApplyResult(apply)
             SettingToggle("Hold glasses temple button to voice-reply (45s window)", settings.notifTempleVoiceReply) { v ->
                 app.settingsStore.update { it.copy(notifTempleVoiceReply = v) }
             }
@@ -170,13 +195,6 @@ fun NotificationsScreen(app: OpenMemoApp) {
             }
             SettingToggle("Auto-paginate long messages across pages", settings.autoPaginateLongMessages) { v ->
                 app.settingsStore.update { it.copy(autoPaginateLongMessages = v) }
-            }
-            SliderRow(
-                label = if (settings.notifAutoDismissSec == 0) "Auto-Dismiss on Glasses (OFF)" else "Auto-Dismiss on Glasses (sec)",
-                value = settings.notifAutoDismissSec,
-                range = 0..60
-            ) { v ->
-                app.settingsStore.update { it.copy(notifAutoDismissSec = v) }
             }
             SliderRow("Chars per Page", settings.notifCharsPerPage, 60..300) { v ->
                 app.settingsStore.update { it.copy(notifCharsPerPage = v) }
@@ -377,7 +395,7 @@ fun NotificationsScreen(app: OpenMemoApp) {
         }
 
         // 4. Quick Replies
-        SectionCard("Quick Reply Templates (English & Hebrew)") {
+        SectionCard("Quick Reply Templates") {
             OutlinedTextField(
                 value = quickRepliesDraft,
                 onValueChange = { quickRepliesDraft = it },

@@ -18,6 +18,7 @@ import com.openmemo.glasses.protocol.PacketStreamAssembler
 import com.openmemo.glasses.protocol.TlvCodec
 import com.openmemo.glasses.protocol.TlvField
 import com.openmemo.glasses.protocol.metadataObjects
+import com.openmemo.glasses.protocol.reportedFirmwareLanguage
 import com.openmemo.glasses.protocol.reportedShortcutSlots
 import com.openmemo.glasses.protocol.withDisplayStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -68,13 +69,28 @@ data class GlassesStatus(
     val isWearing: Boolean? = null,
     val firmwareVersion: String = "",
     val shortcutSlots: List<Int>? = null, // last 01/06 read from this connection, not phone preferences
-    val hebrewUploadStatus: String = "Not uploaded yet",
+    /** The glasses' own menu language (`lang` in the 0x01/0x06 reply), a firmware index. Null until read. */
+    val firmwareLanguage: Int? = null,
+    val glyphUploadStatus: String = "Not uploaded yet",
     val lastError: String = ""
 )
 
 sealed class GlassesEvent {
     data class KwsTriggered(val rawPackage: DataPackage) : GlassesEvent()
+    /**
+     * 0x01/0x1D: a temple gesture the glasses handled themselves. [code] 5 was seen for a long-press in the
+     * teleprompter view (where AI answers are shown), which closes it; no 0x0C/0x20 is sent for that press.
+     */
+    data class TempleGesture(val code: Int) : GlassesEvent()
     data class ShortcutPressed(val shortcutId: Int) : GlassesEvent()
+    /** 0x02/0x10 [card, count]: a Home card was opened on the glasses, which ask for its data (11 = Calendar, 15). */
+    data class CardDataRequest(val card: Int, val count: Int) : GlassesEvent()
+    /**
+     * 0x02/0x12 [card, kind, {"id","status":1}]: an item was ticked off on the glasses (seen: the To-Do card, 9, kind 2).
+     * [json] is the glasses' own text, trailing NUL included, to echo back unchanged as 0x02/0x13; [itemId] is the id
+     * the phone gave the item.
+     */
+    data class CardItemDone(val card: Int, val kind: Int, val itemId: Int, val json: String) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
     /** 0x01/0x3C: the glasses' long recording ("Memo Memory") is actually running or not. */
     data class LongRecordingStatus(val on: Boolean) : GlassesEvent()
@@ -94,11 +110,21 @@ sealed class GlassesEvent {
     data class IncomingPackage(val pkg: DataPackage) : GlassesEvent()
 }
 
+/** Reads 0x02/0x12 [card, kind, {"id","status"}]; null unless it reports an item done (status 1). */
+internal fun parseCardItemDone(fields: List<TlvField>): GlassesEvent.CardItemDone? {
+    if (fields.size < 3) return null
+    // Kept as sent, with its trailing NUL: the glasses reject the echo without it ("invalid dashboard tlv").
+    val json = fields[2].asUtf8()
+    val obj = runCatching { org.json.JSONObject(json.trimEnd('\u0000')) }.getOrNull() ?: return null
+    if (obj.optInt("status", 0) != 1 || !obj.has("id")) return null
+    return GlassesEvent.CardItemDone(fields[0].asUint8(), fields[1].asUint8(), obj.getInt("id"), json)
+}
+
 /**
  * Direct Classic Bluetooth SPP transport for MemoMind One glasses.
  * Connects over standard SPP (00001101) with automatic fallback to vendor UUIDs,
  * runs the 0x01/0x01 main-channel probe, handles ACK-tracked TLV frames,
- * automatic Hebrew glyph upload (0x01/0x11), and heartbeat keepalive.
+ * automatic glyph upload for the language the app is set to (0x01/0x11), and heartbeat keepalive.
  */
 class GlassesTransport(
     private val context: Context,
@@ -272,10 +298,20 @@ class GlassesTransport(
                 lastError = ""
             )
 
-            // Query device status and preload Hebrew glyphs if enabled
-            sendNoWait(MemoProtocol.queryDeviceStatus())
-            if (settingsStore.settings.value.autoUploadHebrewGlyphs) {
-                uploadHebrewCorePack()
+            // Query device status and preload the glyphs the app's language writes with
+            // Then set their clock: the time sync carries the clock and date formats, and whether the clock is
+            // 24-hour is only known once the settings are read.
+            scope.launch {
+                sendAckTracked(MemoProtocol.queryDeviceStatus())
+                val s = settingsStore.settings.value
+                sendNoWait(MemoProtocol.syncTime(System.currentTimeMillis(), java.util.TimeZone.getDefault(), s.clock24h, s.dateDayFirst))
+                // As the official app on connect: whether notifications come, which the Notifications menu needs to
+                // keep them, and when the glasses clear it.
+                sendNoWait(MemoProtocol.setNotificationsEnabled(s.notificationsEnabled))
+                sendNoWait(MemoProtocol.setNotificationAutoClear(s.notifAutoClearMin))
+            }
+            if (settingsStore.settings.value.autoUploadLanguageGlyphs) {
+                uploadLanguageGlyphPack()
             }
         }
     }
@@ -455,32 +491,51 @@ class GlassesTransport(
     }
 
     /**
-     * Proactively uploads missing Hebrew / non-ASCII glyphs via 0x01/0x11 before displaying text.
+     * Proactively uploads the missing non-ASCII glyphs in [text] (Hebrew letters, Spanish accents) via
+     * 0x01/0x11 before displaying it.
      */
     suspend fun ensureGlyphsForText(text: String) {
         val cfg = settingsStore.settings.value
-        if (!cfg.autoUploadHebrewGlyphs || _status.value.state != ConnectionState.CONNECTED) return
+        if (!cfg.autoUploadLanguageGlyphs || _status.value.state != ConnectionState.CONNECTED) return
         val missing = HebrewGlyphEngine.missingGlyphCodepoints(text)
         if (missing.isEmpty()) return
         uploadCodepoints(missing, cfg.glyphFontSizePx)
     }
 
-    suspend fun uploadHebrewCorePack() {
+    /**
+     * Sets the glasses' menu language (0x01/0x08) and, once the glasses answer OK, records it as the language
+     * they report. False when not connected, no answer came, or the glasses refused it.
+     */
+    suspend fun setMenuLanguage(index: Int): Boolean {
+        val ack = sendAckTracked(MemoProtocol.setMenuLanguage(index)) ?: return false
+        val ok = ack.bodyFields.firstOrNull()?.asUint8() == 0
+        if (ok) _status.update { it.copy(firmwareLanguage = index) }
+        log("SYS", "Menu language $index: ${if (ok) "ACK" else "refused"}")
+        return ok
+    }
+
+    /** Uploads [HebrewGlyphEngine.coreCodepoints] for the language set in Settings → System Language. */
+    suspend fun uploadLanguageGlyphPack() {
         val cfg = settingsStore.settings.value
+        val pack = HebrewGlyphEngine.coreCodepoints(cfg.appLanguage)
+        if (pack.isEmpty()) {
+            _status.value = _status.value.copy(glyphUploadStatus = "No glyph pack for ${cfg.appLanguage.label}")
+            return
+        }
         if (_status.value.state != ConnectionState.CONNECTED) {
-            _status.value = _status.value.copy(hebrewUploadStatus = "Not connected — connect to MemoMind One first")
+            _status.value = _status.value.copy(glyphUploadStatus = "Not connected — connect to MemoMind One first")
             return
         }
         HebrewGlyphEngine.clearUploadedCache()
-        _status.value = _status.value.copy(hebrewUploadStatus = "Uploading ${HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS.size} Hebrew 1bpp glyphs...")
-        log("SYS", "Uploading native Hebrew 1bpp glyph pack (${HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS.size} glyphs)...")
-        val (acked, total) = uploadCodepoints(HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS, cfg.glyphFontSizePx)
+        _status.value = _status.value.copy(glyphUploadStatus = "Uploading ${pack.size} ${cfg.appLanguage.label} 1bpp glyphs...")
+        log("SYS", "Uploading ${cfg.appLanguage.label.lowercase()} 1bpp glyph pack (${pack.size} glyphs)...")
+        val (acked, total) = uploadCodepoints(pack, cfg.glyphFontSizePx)
         val summary = if (acked > 0) {
-            "Uploaded ${HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS.size} Hebrew glyphs ($acked/$total batches ACKed)"
+            "Uploaded ${pack.size} ${cfg.appLanguage.label} glyphs ($acked/$total batches ACKed)"
         } else {
-            "Sent ${HebrewGlyphEngine.HEBREW_CORE_CODEPOINTS.size} glyphs (0/$total ACKed — check Protocol Lab)"
+            "Sent ${pack.size} glyphs (0/$total ACKed — check Protocol Lab)"
         }
-        _status.value = _status.value.copy(hebrewUploadStatus = summary)
+        _status.value = _status.value.copy(glyphUploadStatus = summary)
         log("SYS", summary)
     }
 
@@ -499,7 +554,7 @@ class GlassesTransport(
         return acked to batches.size
     }
 
-    /** Convenience helper: uploads Hebrew glyphs, applies RTL shaping, and shows text on glasses. */
+    /** Convenience helper: uploads the glyphs the text needs, shapes it, and shows it on the glasses. */
     suspend fun showTextOnGlasses(
         text: String,
         title: String = "OpenMemo",
@@ -559,7 +614,8 @@ class GlassesTransport(
         val deviceStatus = pkg.serviceId == MemoProtocol.SVC_SYSTEM && pkg.commandId == 0x06
         if (deviceStatus) {
             val slots = pkg.reportedShortcutSlots(metadata)
-            _status.update { it.copy(shortcutSlots = slots) }
+            val firmwareLanguage = pkg.reportedFirmwareLanguage(metadata)
+            _status.update { it.copy(shortcutSlots = slots, firmwareLanguage = firmwareLanguage ?: it.firmwareLanguage) }
         }
         for (obj in metadata) {
             val battery = obj.optInt("bat", obj.optInt("battery", obj.optInt("glass_battery", -1)))
@@ -588,6 +644,7 @@ class GlassesTransport(
                             }
                         }
                     }
+                    0x1D -> _events.tryEmit(GlassesEvent.TempleGesture(pkg.bodyFields.firstOrNull()?.asUint8() ?: -1))
                     0x30 -> _events.tryEmit(GlassesEvent.PhoneCall(pkg.bodyFields.firstOrNull()?.asUint8() ?: 0))
                     0x2D -> _events.tryEmit(GlassesEvent.WearState((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
                     0x3C -> _events.tryEmit(GlassesEvent.LongRecordingStatus((pkg.bodyFields.firstOrNull()?.asUint8() ?: 0) == 1))
@@ -598,6 +655,13 @@ class GlassesTransport(
                         _events.tryEmit(GlassesEvent.ShortcutPressed(id))
                     }
                 }
+            }
+            MemoProtocol.SVC_DASHBOARD -> when (pkg.commandId) {
+                0x10 -> {
+                    val card = pkg.bodyFields.getOrNull(0)?.asUint8() ?: -1
+                    _events.tryEmit(GlassesEvent.CardDataRequest(card, pkg.bodyFields.getOrNull(1)?.asUint8() ?: 0))
+                }
+                0x12 -> parseCardItemDone(pkg.bodyFields)?.let { _events.tryEmit(it) }
             }
             MemoProtocol.SVC_STORAGE -> {
                 val f = pkg.bodyFields

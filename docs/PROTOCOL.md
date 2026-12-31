@@ -56,12 +56,16 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | Cmd | Payload | Meaning |
 |---|---|---|
 | `0x01` | – | Main-channel probe (send first after connecting) **verified** |
-| `0x06` | No fields → String containing JSON | Read settings. `hd_feature` is a **string** containing three Quick Menu IDs, e.g. `"[1,4,3]"`. `bat`, `brt`, `autobrt`, `pos`, `dist` and `light_ut` report battery and display state. Tested offline on stock 1.0.4.83. |
+| `0x06` | No fields → String containing JSON | Read settings. `hd_feature` is a **string** containing three Quick Menu IDs, e.g. `"[1,4,3]"`. `bat`, `brt`, `autobrt`, `pos`, `dist` and `light_ut` report battery and display state. The reply also carries `lang`, the glasses' own menu language (see `0x08`), and `font`. Tested offline on stock 1.0.4.83. |
+| `0x03` | Timestamp + Int8 + Int8 + Int8 1 + Int16 240 + String | Set the clock: local wall-clock time as Unix seconds (no time zone), 1 = 24-hour clock (read back as `tf`), 1 = day-first dates, then three fields the official app always sends the same (OpenMemo copies them, including its client string `android-V1.3.87`). Sent on connect and when a format changes. **HCI capture** on 1.0.4.127 |
+| `0x08` | Int8 0..10 | Menu language: the position in the official app's language list, from 0 — Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Italian, Russian, Portuguese. **verified** by HCI capture of the official app on 1.0.4.127 (Spanish 7, English 2, German 5, each ACKed). The official app also sends it on every connect. |
 | `0x0A` | Int8 0..8 | Image height |
 | `0x0B` | Int8 0..8 | Image distance, 1.0 m + 0.5 m per step |
 | `0x0E` | Int8 1..10 | Screen brightness |
 | `0x0F` | Int8 0/1 | Auto brightness |
 | `0x10` | Int8 0/1 | Wear detection |
+| `0x2A` | Int8 0/1 | Eco mode, read back as `psm`. The official app follows it with the wake word (`0x38`): 0 when eco turns on; 1, then `0x2B` 0, when it turns off. **HCI capture** on 1.0.4.127 |
+| `0x2B` | Int8 0..2 | Monocular display (offered in eco mode): 0 both sides, 1 right eye, 2 left eye (the official app's default). Read back as `sdm`. **HCI capture** on 1.0.4.127 |
 | `0x2D` | Int8 0/1 + Bytes (glasses → phone) | Glasses put on (1) / taken off (0) |
 | `0x32` | Int8 0/1 | Long recording ("Memo Memory") on/off **verified**; open the audio channel first |
 | `0x3C` | Int8 0/1 (glasses → phone) | Long recording actually running **verified** |
@@ -72,22 +76,36 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x33` | Int8 0/1 | Wake on head-up |
 | `0x34` | Int (glasses → phone) | A shortcuts-panel slot was picked; value = shortcut id |
 | `0x37` | JSON `[left,middle,right]` | Shortcuts panel slots (shortcut ids) **verified (ACK)** |
+| `0x6B` | Int8 0..4 | Quick Launch head movement sensitivity; the official app shows it as 1..5. Read back as `head_sens`. **HCI capture** on 1.0.4.127 |
 | `0x65` / `0x66` | – / chunks | Request a screenshot of the lens framebuffer / LZ4 banded reply **verified** |
 | `0x7B` | – / Int8 1 | Heartbeat; with Int8 1 enables the long-recording heartbeat **ACK verified** |
 
-Shortcut ids: 0 Ask AI, 1 Recorder, 2 Teleprompter, 3 Translate, 4 Play/pause, 5 Previous, 6 Next,
-7 Volume up, 8 Volume down, 9 Mute, 12 Brightness up, 13 Brightness down, 20 Pomodoro.
+Shortcut ids, as the official app names them on 1.0.4.127 (**HCI capture** of its whole Quick Launch list): 0 Captions,
+1 Recorder, 2 Teleprompter, 3 Translator, 4 Play/Pause, 5 Previous Track, 6 Next Track, 7 Volume+, 8 Volume−,
+9 Mute Toggle, 10 Sound Toggle, 12 Brightness+, 13 Brightness−, 14 Shut Down, 15 Restart, 18 Memo Memory, 20 Pomodoro.
+There is no "Ask AI" id: OpenMemo answers a picked 0 by asking the AI.
+
+What a pick needs from the phone (**HCI capture** of the official app on 1.0.4.127, **verified** on the glasses):
+Shut down (14) and Restart (15) send nothing; the glasses act alone. Sound toggle (10) sends `0x01 / 0x34` [10] and
+the phone switches the sound with `0x01 / 0x23`: Int8 0 Harman, 1 Quiet mode ("private sound effects"). The glasses
+report the mode as `eq_mode` in `0x01 / 0x06`. The official app answers about 300 ms after the pick; answered at once,
+the glasses switch without showing their banner.
 
 ### Dashboard (`0x02`)
 
 | Cmd | Payload | Meaning |
 |---|---|---|
-| `0x01` / `0x02` | Int8 | Clock preset. Both reach the stock style writer on 1.0.4.83. `0x02` is not timestamp sync. |
+| `0x01` / `0x02` | Int8 | Clock style. Both reach the stock style writer on 1.0.4.83. `0x02` is not timestamp sync. The official app sends `0x01` then `0x02` with the same id; its four styles, in order, are 4 (outline), 3 (bold, with card icons), 1 (analog) and 2 (segment) (**HCI capture** on 1.0.4.127). Not read back. |
+| `0x03` | JSON `{"c","w","t","i","l","h"}` | The weather beside the clock: place, conditions, temperature, QWeather icon code (the official app ships QWeather's icon font; 305 is light rain), low and high, whole degrees. The glasses take no unit and print `t°`; for °F the official app converts the numbers itself. It sends this on a weather or unit change, and on connect inside `0x02` after the clock style id: Int8 style + the same JSON (**HCI capture** on 1.0.4.127, **verified** on the glasses) |
 | `0x07` | Int8 wake card + JSON `[]` + JSON ordered IDs | Replace visible cards and select one independently of position. The firmware stores the order and selection separately. Tested offline against the stock handlers and launcher with simulated storage, not a physical reboot. |
-| `0x08` | Int8 slot + JSON `[{"id","ti","ts","c"}]` | Calendar events (≤ 15); slot 2 + `[]` clears notifications **verified** |
+| `0x08` | Int8 slot + JSON `[{"id","ti","ts","c"}]` | Card data by card id. Calendar events (≤ 15) go to 11, the Calendar card; `[]` there shows "No schedule for the coming week". Events sent as 10 don't show on 1.0.4.127 (**verified** on the lens). For calendar events `ti` is the title, `ts` the time **as text** the glasses print under it (the official app sends `"13:51 – 14:51"`) and `c` the location (**HCI capture**). The glasses put the last event (or highest `id`) on top, so OpenMemo sends the week furthest-first with the next event numbered highest. Slot 2 + `[]` clears notifications **verified** |
+| `0x0C` | Int8 card (glasses → phone) | The Home card in focus as the wearer moves through the cards. The official app answers by making that card the wake card (`0x07`); OpenMemo doesn't. |
+| `0x10` / `0x11` | Int8 card + Int8 count (glasses → phone) / Int8 card + JSON | A card was opened on the glasses, which ask for its data (seen: 11 Calendar, 15); the answer is the card's list as `0x11`, in `0x08`'s format. Unanswered, the glasses say "Loading timed out". **HCI capture**, **verified** on the glasses |
+| `0x08` | Int8 `9` + JSON `[{"id","ti","ts","c":"","do":0}]` | To-Do card: `ti` the task, `ts` its due date as text (the official app sends `"Dec 8 All Day"`, or `""` with none), `do` 0 for open. Opening the card asks for it with `0x10` [9, 15] and takes the same list as `0x11` (**HCI capture** on 1.0.4.127, **verified** on the glasses) |
+| `0x12` / `0x13` | Int8 card + Int8 kind + JSON `{"id","status":1}` (glasses → phone) / the same, echoed | A to-do was ticked off on the glasses (seen: card 9, kind 2). The phone echoes the fields **unchanged**, the JSON's trailing NUL included, and the glasses answer status 0, strike the item through and drop it; the official app then sends `0x08` without it. Without the NUL the glasses answer status 3 "invalid dashboard tlv" and leave the item grey. **HCI capture**, **verified** on the glasses |
 | `0x08` | Int8 `6` + JSON `[{"c","id","src","t"}]` + Int8 `1` | News card: headline, positive id, source, time; the official app sends ≤ 3 **ACK verified** |
 
-The editor offers Notifications (2), Calendar (10), Stocks (4), News (6), Idea Notes (8), Media/lyrics (12) and To-Do (9). Example: `10`, `[]`, `[6,10,4,2]` selects Calendar with News first. OpenMemo keeps a phone draft because `01/06` does **not** report the dashboard list. It never sends this draft on reconnect. A dashboard ACK confirms receipt only. Quick Menu readback confirms the three reported IDs, not that every ID resolves to a native action.
+The editor offers Notifications (2), Calendar (11), Stocks (4), News (6), Idea Notes (8), Media/lyrics (12) and To-Do (9). The firmware draws 10 and 11 alike as the calendar card; the official app sends 11 on 1.0.4.127 (**HCI capture**), and so does OpenMemo. Example: `11`, `[]`, `[6,11,4,2]` selects Calendar with News first. Card 14 (`cstyle_shortcut`) after the cards is the function menu's entry; the official app's "Show function menu entry" adds or drops it, and it doesn't count toward the four cards (**HCI capture** on 1.0.4.127). `01/06` does **not** report the dashboard list, so OpenMemo keeps its own copy and sends it whole on each change, as the official app does; it doesn't send it on reconnect. A dashboard ACK confirms receipt only. Quick Menu readback confirms the three reported IDs, not that every ID resolves to a native action.
 
 The Android unit tests share a packet and stock status fixture with an optional offline check. With the local 1.0.4.83 inspection folder and its `music-profile` Unicorn scripts, run `python tools/verify-native-settings.py /path/to/inspection-1.0.4.83` from the project root. This runs the packet through the original settings handlers and compares the launcher's restored order and selection. It does not use a Bluetooth radio.
 
@@ -107,7 +125,17 @@ Every `0x04` adds lines under the previous ones, so it suits subtitles, not page
 
 ### Notifications (`0x05`)
 
-`0x01`: Int8 action + JSON `{"id","a","type","ts","c","ti","pkg_name","nd"}`, which adds a notification **verified**.
+`0x01`: Int8 style + JSON `{"id","a","type","ts","c","ti","pkg_name","nd"}`, which adds a notification **verified**.
+The official app sends style 1 for Full Text and 3 for Icon (only the app's icon while the screen is off), `type` 0
+for an app notification, and `nd` 1 while the phone is unlocked with its screen on, which the glasses save to their
+list without popping up (its "Avoid duplicate alerts"; the switch itself sends nothing) (**HCI capture** on 1.0.4.127).
+
+`0x03`: Int8 1 or 0, whether the phone forwards notifications. The official app sends it on connect and when its
+Notifications switch changes. Without 1 the glasses show a notification as it arrives but their Notifications menu
+keeps nothing (**HCI capture**, **verified** on the glasses).
+
+The Notifications menu's Auto Clear is `0x01 / 0x93`: Int8 minutes after the menu is opened before the glasses clear
+what it showed; the official app offers 5, 10, 15 and 0 for None (**HCI capture**).
 There is **no per-notification delete**. Sending this command with only an `id` creates an empty
 entry dated 1970. Clear everything with `0x02 / 0x08` (slot 2, `[]`).
 
