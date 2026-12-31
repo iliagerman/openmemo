@@ -70,6 +70,9 @@ Most commands are acknowledged with a reply on the same service/command/eventId 
 | `0x32` | Int8 0/1 | Long recording ("Memo Memory") on/off **verified**; open the audio channel first |
 | `0x3C` | Int8 0/1 (glasses → phone) | Long recording actually running **verified** |
 | `0x44` / `0x45` | Int (glasses → phone) / Int8 | Memo Memory switched on the glasses / reply 0 = done |
+| `0x46` | String containing JSON + NUL | Start Pomodoro: `{"sid","work_s","rest_s","cycles","focus":1}`; `sid` is any session id, lengths in seconds. **HCI capture** on 1.0.4.127, **verified** |
+| `0x48` | – / String containing JSON | Pomodoro status query; the reply has the same fields as `0x49` **verified** |
+| `0x49` | String containing JSON (glasses → phone) | Pomodoro changed: `sid`, `state` (1 running), `phase` (1 focus, 2 rest), `remaining_s`, `cycle`, `cycles`, `work_s`, `rest_s`, `focus`, `reason` **verified** |
 | `0x11` | JSON meta + Bytes per glyph | Upload 1-bpp font glyphs (how OpenMemo adds Hebrew) **verified** |
 | `0x16` | Int8 5..20 | Seconds the screen stays on |
 | `0x28` | – | Usage reporting, **not** device settings |
@@ -93,7 +96,10 @@ the glasses switch without showing their banner. Teleprompter (2) sends `0x01 / 
 app opens its teleprompter (`0x04 / 0x01`); in its voice-follow mode a tap on the glasses sends `0x04 / 0x0A` [0]
 (pause) or `0x04 / 0x0B` [0] (resume), which it echoes back without fields, and a long press closes it (`0x01 / 0x1D`
 [5]). Memo Memory (18) sends no pick: the glasses ask `0x01 / 0x44` [1] and the official app answers `0x01 / 0x45`
-[1] (rejected) without Memo+, which the glasses show as "Please upgrade to Memo+ membership".
+[1] (rejected) without Memo+, which the glasses show as "Please upgrade to Memo+ membership". Pomodoro (20) sends `0x01 / 0x34` [20]; the
+official app asks for the status (`0x01 / 0x48`) and then starts the timer with its own lengths (`0x01 / 0x46`). The
+glasses run the timer themselves (tap pauses, double tap skips a phase, a 2 s hold ends it) and report each change in
+`0x01 / 0x49`.
 
 ### Dashboard (`0x02`)
 
