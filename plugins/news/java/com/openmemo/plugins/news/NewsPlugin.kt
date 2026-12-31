@@ -2,7 +2,7 @@ package com.openmemo.plugins.news
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -163,8 +163,8 @@ object NewsPlugin : OpenMemoPlugin {
                 }
             }
             state.categories.forEach { category -> CategorySection(state, category) }
-            NewCategory()
             AddFeed(state)
+            NewCategory()
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -228,10 +228,12 @@ object NewsPlugin : OpenMemoPlugin {
     @Composable
     private fun NewCategory() {
         var name by remember { mutableStateOf("") }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("New category") }, modifier = Modifier.weight(1f))
-            IconButton(enabled = name.isNotBlank(), onClick = { feed.addCategory(name); name = "" }) {
-                Icon(Icons.Default.Add, "Add category", tint = if (name.isNotBlank()) Accent else TextMuted)
+        SectionLabel("Add a category")
+        GroupCard {
+            OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.padding(vertical = 6.dp)) {
+                Spacer(Modifier.weight(1f))
+                Button(enabled = name.isNotBlank(), onClick = { feed.addCategory(name); name = "" }) { Text("Add") }
             }
         }
     }
@@ -251,7 +253,10 @@ object NewsPlugin : OpenMemoPlugin {
                 "X (Twitter) has no free feed.", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { choosing = true }) { Text("In: ${category.name}") }
+                    TextButton(onClick = { choosing = true }) {
+                        Text("Category: ${category.name}")
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                         state.categories.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { categoryId = c.id; choosing = false }) }
                     }
