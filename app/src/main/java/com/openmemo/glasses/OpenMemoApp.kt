@@ -46,6 +46,8 @@ class OpenMemoApp : Application() {
         private set
     lateinit var recordings: RecordingManager
         private set
+    /** Reads news articles aloud (News page, Media page). Made on first use. */
+    val articleReader by lazy { com.openmemo.glasses.media.ArticleReader(this) }
     lateinit var uploads: UploadQueue
         private set
     lateinit var transcriptions: com.openmemo.glasses.transcription.TranscriptionManager

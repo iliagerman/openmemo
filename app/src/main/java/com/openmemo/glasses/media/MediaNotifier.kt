@@ -1,4 +1,4 @@
-package com.openmemo.plugins.spotify
+package com.openmemo.glasses.media
 
 import android.app.Notification
 import android.app.NotificationChannel

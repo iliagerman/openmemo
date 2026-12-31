@@ -144,7 +144,9 @@ object MediaPlugin : OpenMemoPlugin {
             modifier = Modifier.padding(top = if (n == null) 14.dp else 2.dp))
         Text(listOfNotNull(n?.artist, n?.album).filter { it.isNotBlank() }.joinToString(" · "), color = TextMuted, fontSize = 13.sp)
         if (n != null && n.durationMs > 0) Position(n)
-        if (n != null && n.packageName == LocalContext.current.packageName) PodcastExtras()
+        // Only for the podcast player: read aloud is OpenMemo's too, but has no speed or timer here.
+        val episode by podcasts.episode.collectAsState()
+        if (n != null && n.packageName == LocalContext.current.packageName && n.title == episode?.title) PodcastExtras()
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { watcher.previous() }, enabled = n != null) { Icon(Icons.Default.SkipPrevious, "Previous") }
             FilledIconButton(onClick = { watcher.playPause() }, enabled = n != null) {

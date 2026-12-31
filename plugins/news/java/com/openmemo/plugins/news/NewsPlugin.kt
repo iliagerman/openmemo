@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import com.openmemo.glasses.media.Article
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.material.icons.filled.ExpandMore
@@ -176,6 +178,10 @@ object NewsPlugin : OpenMemoPlugin {
                                 Text(item.title, color = if (read) TextMuted else TextPrimary, fontSize = 13.sp)
                                 Text(if (read) "${item.source} · Read" else item.source, color = TextMuted, fontSize = 11.sp)
                             }
+                            if (item.audioUrl.isEmpty()) IconButton(onClick = {
+                                feed.setRead(item, true)
+                                app.articleReader.read(Article(item.key, item.title, item.source, item.content.ifEmpty { item.summary }))
+                            }) { Icon(Icons.Default.RecordVoiceOver, "Read aloud", tint = TextMuted) }
                             IconButton(onClick = { feed.setRead(item, !read) }) {
                                 Icon(if (read) Icons.Default.RemoveDone else Icons.Default.Done, if (read) "Mark unread" else "Mark read", tint = TextMuted)
                             }

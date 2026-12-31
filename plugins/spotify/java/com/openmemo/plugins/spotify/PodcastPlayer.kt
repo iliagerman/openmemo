@@ -14,6 +14,7 @@ import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
 import android.os.PowerManager
 import android.os.SystemClock
+import com.openmemo.glasses.media.MediaNotifier
 import android.util.Log
 import com.openmemo.plugins.news.NewsItem
 import kotlinx.coroutines.CoroutineScope
