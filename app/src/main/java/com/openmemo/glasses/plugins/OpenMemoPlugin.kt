@@ -13,6 +13,8 @@ import com.openmemo.glasses.OpenMemoApp
  */
 interface OpenMemoPlugin {
     val title: String
+    /** Names the plugin in the saved bar layout. Defaults to [title]; keep the old title here when renaming one. */
+    val id: String get() = title
     /** One line shown in Settings → App layout. */
     val subtitle: String
     val icon: ImageVector

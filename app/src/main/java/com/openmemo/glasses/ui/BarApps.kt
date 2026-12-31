@@ -29,11 +29,11 @@ private fun AppTab.icon(): ImageVector = when (this) {
 
 fun AppTab.asBarApp() = BarApp(name, label, icon())
 
-private fun OpenMemoPlugin.asBarApp() = BarApp(BarLayout.pluginId(title), title, icon, plugin = this)
+private fun OpenMemoPlugin.asBarApp() = BarApp(BarLayout.pluginId(id), title, icon, plugin = this)
 
 /** Every app that can sit in the bar or on More: the movable pages, then the plugins. */
 fun movableApps(): List<BarApp> = BarLayout.MOVABLE_TABS.map { it.asBarApp() } + Plugins.all.map { it.asBarApp() }
 
 /** The app with [id], or null if there is none (a plugin missing from this build). */
 fun barApp(id: String): BarApp? =
-    AppTab.entries.firstOrNull { it.name == id }?.asBarApp() ?: Plugins.all.firstOrNull { BarLayout.pluginId(it.title) == id }?.asBarApp()
+    AppTab.entries.firstOrNull { it.name == id }?.asBarApp() ?: Plugins.all.firstOrNull { BarLayout.pluginId(it.id) == id }?.asBarApp()
