@@ -73,6 +73,10 @@ object NewsPlugin : OpenMemoPlugin {
 
     lateinit var feed: NewsFeed
         private set
+
+    private val _openedOnGlasses = kotlinx.coroutines.flow.MutableStateFlow<NewsItem?>(null)
+    /** The item last opened on the glasses' News card, for the Media page to play or read aloud. */
+    val openedOnGlasses: kotlinx.coroutines.flow.StateFlow<NewsItem?> = _openedOnGlasses
     private lateinit var app: OpenMemoApp
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -107,6 +111,7 @@ object NewsPlugin : OpenMemoPlugin {
                         sent.getOrNull(event.itemId - 1)?.let {
                             NewsOnGlasses.sendDetail(app, event.kind, event.itemId, it)
                             feed.setRead(it, true)
+                            _openedOnGlasses.value = it
                         }
                 }
             }

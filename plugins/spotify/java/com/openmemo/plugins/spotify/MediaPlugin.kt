@@ -50,6 +50,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import com.openmemo.glasses.media.Article
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +127,7 @@ object MediaPlugin : OpenMemoPlugin {
             GroupCard {
                 SwitchRow("Show new tracks on glasses", show) { watcher.setShowOnGlasses(it) }
             }
+            OpenedOnGlasses(app)
             Podcasts()
             LyricsCard(app)
             OpenApp(now)
@@ -160,6 +163,28 @@ object MediaPlugin : OpenMemoPlugin {
             (MediaMath.SKIPS.reversed().map { -it } + MediaMath.SKIPS).forEach { s ->
                 TextButton(onClick = { watcher.seekBy(s * 1000L) }, enabled = seek) {
                     Text(if (s < 0) "−${-s}" else "+$s", fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    /** The item last opened on the glasses' News card: play it if it's an episode, else read it aloud. */
+    @Composable
+    private fun OpenedOnGlasses(app: OpenMemoApp) {
+        val item = NewsPlugin.openedOnGlasses.collectAsState().value ?: return
+        SectionLabel("Opened on the glasses")
+        GroupCard {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, color = TextPrimary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(item.source, color = TextMuted, fontSize = 11.sp)
+                }
+                if (item.audioUrl.isNotEmpty()) {
+                    TextButton(onClick = { podcasts.play(item) }) { Icon(Icons.Default.PlayArrow, null); Text("Play") }
+                } else {
+                    TextButton(onClick = {
+                        app.articleReader.read(Article(item.key, item.title, item.source, item.content.ifEmpty { item.summary }), podcasts.speed.value)
+                    }) { Icon(Icons.Default.RecordVoiceOver, null); Text("Read aloud") }
                 }
             }
         }
