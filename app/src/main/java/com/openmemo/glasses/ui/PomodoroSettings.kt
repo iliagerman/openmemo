@@ -45,6 +45,10 @@ internal fun PomodoroSettings(app: OpenMemoApp) {
         ChoiceRow("Cycles", listOf(1, 2, 3, 4, 6, 8), s.pomodoroCycles, label = { "$it" }) { v ->
             app.settingsStore.update { it.copy(pomodoroCycles = v) }
         }
+        RowDivider()
+        SwitchRow("Focus mode", s.pomodoroFocusMode, subtitle = "As the official app's switch; takes effect at the next start.") { on ->
+            app.settingsStore.update { it.copy(pomodoroFocusMode = on) }
+        }
     }
     Text(
         "Pick Pomodoro in Quick Launch on the glasses to start it. The glasses run the timer: tap to pause, " +

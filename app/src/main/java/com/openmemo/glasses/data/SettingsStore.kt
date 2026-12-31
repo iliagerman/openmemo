@@ -216,6 +216,8 @@ data class AppSettings(
     val pomodoroFocusMin: Int = 25,
     val pomodoroRestMin: Int = 5,
     val pomodoroCycles: Int = 1,
+    /** The official app's Focus mode, sent as the start's `focus`. */
+    val pomodoroFocusMode: Boolean = true,
 
     // Voice AI (Custom User Server)
     /** Speech language: an [AppLanguage.speechTag] or [MIXED_SPEECH]. */
@@ -452,6 +454,7 @@ class SettingsStore(context: Context) {
             pomodoroFocusMin = prefs.getInt("pomodoro_focus_min", d.pomodoroFocusMin),
             pomodoroRestMin = prefs.getInt("pomodoro_rest_min", d.pomodoroRestMin),
             pomodoroCycles = prefs.getInt("pomodoro_cycles", d.pomodoroCycles),
+            pomodoroFocusMode = prefs.getBoolean("pomodoro_focus_mode", d.pomodoroFocusMode),
             aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
             speechProvider = SpeechProvider.entries.firstOrNull { it.name == prefs.getString("stt_provider", null) } ?: d.speechProvider,
             speechCustomUrl = prefs.getString("stt_custom_url", d.speechCustomUrl) ?: d.speechCustomUrl,
@@ -563,6 +566,7 @@ class SettingsStore(context: Context) {
             putInt("pomodoro_focus_min", s.pomodoroFocusMin)
             putInt("pomodoro_rest_min", s.pomodoroRestMin)
             putInt("pomodoro_cycles", s.pomodoroCycles)
+            putBoolean("pomodoro_focus_mode", s.pomodoroFocusMode)
             putString("ai_lang", s.aiLanguage)
             putString("stt_provider", s.speechProvider.name)
             putString("stt_custom_url", s.speechCustomUrl)

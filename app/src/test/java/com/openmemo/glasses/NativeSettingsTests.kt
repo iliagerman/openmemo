@@ -87,6 +87,8 @@ class NativeSettingsTests {
         val json = JSONObject(text.trimEnd('\u0000'))
         assertEquals(listOf(443758366, 1500, 300, 1, 1), listOf("sid", "work_s", "rest_s", "cycles", "focus").map { json.getInt(it) })
         assertTrue(MemoProtocol.pomodoroStatusQuery().bodyFields.isEmpty())
+        val unfocused = MemoProtocol.pomodoroStart(1, 1500, 300, 1, focusMode = false).bodyFields.single().asUtf8()
+        assertEquals(0, JSONObject(unfocused.trimEnd('\u0000')).getInt("focus"))
 
         val running = PomodoroStatus.fromJson(JSONObject(
             """{"sid":443758366,"state":1,"phase":2,"remaining_s":300,"cycle":1,"cycles":1,"work_s":1500,"rest_s":300,"focus":1,"reason":8}"""

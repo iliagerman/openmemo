@@ -202,15 +202,18 @@ object MemoProtocol {
      */
     fun pomodoroStatusQuery() = DataPackage(SVC_SYSTEM, 0x48, emptyList())
 
-    /** Starts the glasses' Pomodoro: [cycles] of [workSeconds] focus and [restSeconds] rest, as session [sessionId]. */
-    fun pomodoroStart(sessionId: Int, workSeconds: Int, restSeconds: Int, cycles: Int): DataPackage {
+    /**
+     * Starts the glasses' Pomodoro: [cycles] of [workSeconds] focus and [restSeconds] rest, as session [sessionId].
+     * [focusMode] goes as `focus`: the official app's Focus mode switch sends nothing itself, and it sent 1 with the
+     * switch on; that 0 is its off is OpenMemo's reading, not captured.
+     */
+    fun pomodoroStart(sessionId: Int, workSeconds: Int, restSeconds: Int, cycles: Int, focusMode: Boolean = true): DataPackage {
         val json = JSONObject().apply {
             put("sid", sessionId)
             put("work_s", workSeconds)
             put("rest_s", restSeconds)
             put("cycles", cycles)
-            // The official app always sent 1; what 0 does is unknown.
-            put("focus", 1)
+            put("focus", if (focusMode) 1 else 0)
         }
         return DataPackage(SVC_SYSTEM, 0x46, listOf(TlvField.json(json.toString() + "\u0000")))
     }

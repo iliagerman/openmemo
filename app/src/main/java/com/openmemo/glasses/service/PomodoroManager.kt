@@ -49,7 +49,7 @@ class PomodoroManager(private val settingsStore: SettingsStore, private val tran
         if (current?.running == true) return
         val s = settingsStore.settings.value
         transport.sendAckTracked(
-            MemoProtocol.pomodoroStart(newSessionId(), s.pomodoroFocusMin * 60, s.pomodoroRestMin * 60, s.pomodoroCycles),
+            MemoProtocol.pomodoroStart(newSessionId(), s.pomodoroFocusMin * 60, s.pomodoroRestMin * 60, s.pomodoroCycles, s.pomodoroFocusMode),
             waitAck = false
         )
     }
