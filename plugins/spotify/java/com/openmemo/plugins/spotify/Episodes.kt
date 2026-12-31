@@ -15,6 +15,14 @@ object Episodes {
         return Progress(positionMs.coerceAtLeast(0), duration, played = old?.played == true || ended)
     }
 
+    /** Marked played by hand: kept where it was, so marking it unplayed again loses nothing. */
+    fun markedPlayed(p: Progress?, feedDurationSec: Long) =
+        (p ?: Progress(0, feedDurationSec * 1000)).copy(played = true)
+
+    /** Marked unplayed: back to where it was, or to the start if it had reached the end. */
+    fun unplayed(p: Progress) =
+        p.copy(played = false, positionMs = if (p.durationMs > 0 && p.positionMs >= p.durationMs - END_MS) 0 else p.positionMs)
+
     /** Where playing starts: where the user stopped, or the beginning for a new or played episode. */
     fun startAt(p: Progress?): Long = if (p == null || p.played) 0 else p.positionMs
 

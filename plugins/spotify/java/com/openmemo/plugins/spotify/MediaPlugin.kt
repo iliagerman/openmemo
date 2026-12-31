@@ -49,6 +49,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.style.TextOverflow
 import com.openmemo.glasses.bluetooth.ConnectionState
@@ -222,6 +223,24 @@ object MediaPlugin : OpenMemoPlugin {
             }
             IconButton(onClick = { if (isThis && playing) podcasts.pause() else podcasts.play(item) }) {
                 Icon(if (isThis && playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (isThis && playing) "Pause" else "Play", tint = Accent)
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More for this episode", tint = TextMuted) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (p?.played == true) {
+                        DropdownMenuItem(text = { Text("Mark unplayed") }, onClick = { podcasts.record(item.audioUrl, Episodes.unplayed(p)); menu = false })
+                    } else {
+                        DropdownMenuItem(text = { Text("Mark played") }, onClick = { podcasts.record(item.audioUrl, Episodes.markedPlayed(p, item.durationSec)); menu = false })
+                    }
+                    if (p != null && p.positionMs > 0) {
+                        DropdownMenuItem(text = { Text("Start over") }, onClick = {
+                            podcasts.record(item.audioUrl, null)
+                            if (isThis) podcasts.seekTo(0)
+                            menu = false
+                        })
+                    }
+                }
             }
         }
     }

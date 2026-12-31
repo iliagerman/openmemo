@@ -73,4 +73,15 @@ class MediaTests {
         assertEquals("1 h 2 min", Episodes.label(null, 3725))
         assertEquals("", Episodes.label(null, 0))
     }
+
+    @Test
+    fun markingPlayedAndUnplayedKeepsThePlace() {
+        val halfway = Progress(1_800_000, 3_600_000)
+        val marked = Episodes.markedPlayed(halfway, 0)
+        assertEquals(true, marked.played)
+        assertEquals(halfway, Episodes.unplayed(marked))
+        // One that ran to the end starts over when marked unplayed.
+        assertEquals(0L, Episodes.unplayed(Progress(3_600_000, 3_600_000, played = true)).positionMs)
+        assertEquals(Progress(0, 754_000, played = true), Episodes.markedPlayed(null, 754))
+    }
 }
