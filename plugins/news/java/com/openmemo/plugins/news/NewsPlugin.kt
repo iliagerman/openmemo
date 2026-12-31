@@ -148,9 +148,7 @@ object NewsPlugin : OpenMemoPlugin {
                             Column(Modifier.weight(1f)) {
                                 SwitchRow(source.name, source.id in state.enabledIds) { feed.setEnabled(source.id, it) }
                             }
-                            if (category == NewsCategory.CUSTOM) {
-                                IconButton(onClick = { feed.removeCustom(source.id) }) { Icon(Icons.Default.Delete, "Remove", tint = TextMuted) }
-                            }
+                            IconButton(onClick = { feed.remove(source.id) }) { Icon(Icons.Default.Delete, "Remove", tint = TextMuted) }
                         }
                     }
                 }

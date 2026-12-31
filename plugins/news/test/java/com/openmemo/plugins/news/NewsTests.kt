@@ -1,6 +1,8 @@
 package com.openmemo.plugins.news
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NewsTests {
@@ -47,6 +49,23 @@ class NewsTests {
         val mixed = NewsFeed.mix(listOf(busy, quiet), 3)
         assertEquals(listOf("busy 10", "quiet", "busy 9"), mixed.map { it.title })
     }
+
+    @Test
+    fun aRemovedDefaultFeedStaysOff() {
+        val ars = NewsSources.BUILT_IN.first { it.id == "ars" }
+        val state = NewsState(enabledIds = setOf("ars"), customSources = emptyList()).without("ars")
+        assertFalse(ars in state.allSources)
+        assertFalse("ars" in state.enabledIds)
+        assertFalse(ars in state.copy(enabledIds = setOf("ars")).enabledSources)
+    }
+
+    @Test
+    fun removingYourOwnFeedForgetsIt() {
+        val mine = NewsSource("custom-1", "Mine", "https://example.com/feed", NewsCategory.CUSTOM)
+        val state = NewsState(enabledIds = setOf(mine.id), customSources = listOf(mine)).without(mine.id)
+        assertTrue(state.customSources.isEmpty())
+        assertTrue(state.removedIds.isEmpty())
+    }
 }
 
 class NewsOnGlassesTest {
@@ -86,5 +105,4 @@ class NewsOnGlassesTest {
         val long = NewsOnGlasses.detail(item.copy(summary = "x".repeat(2000)))
         assertEquals(NewsOnGlasses.MAX_DETAIL, long.length)
         assertEquals("Headline", NewsOnGlasses.detail(item.copy(summary = "")))
-    }
-}
+    }}

@@ -19,11 +19,20 @@ import java.util.concurrent.TimeUnit
 data class NewsState(
     val enabledIds: Set<String>,
     val customSources: List<NewsSource>,
+    /** Built-in sources the user took off the list, for good: only clearing the app's data brings them back. */
+    val removedIds: Set<String> = emptySet(),
     val headlines: List<NewsItem> = emptyList(),
     val status: String = ""
 ) {
-    val allSources get() = NewsSources.BUILT_IN + customSources
+    val allSources get() = NewsSources.BUILT_IN.filterNot { it.id in removedIds } + customSources
     val enabledSources get() = allSources.filter { it.id in enabledIds }
+
+    /** Takes a source off the list: one of the user's own is forgotten, a built-in one is hidden. */
+    fun without(id: String) = copy(
+        customSources = customSources.filterNot { it.id == id },
+        removedIds = if (NewsSources.BUILT_IN.any { it.id == id }) removedIds + id else removedIds,
+        enabledIds = enabledIds - id
+    )
 }
 
 /** The chosen news sources (saved on the phone) and the latest headlines fetched from them. */
@@ -42,9 +51,7 @@ class NewsFeed(context: Context) {
         save(_state.value.copy(customSources = _state.value.customSources + source, enabledIds = _state.value.enabledIds + source.id))
     }
 
-    fun removeCustom(id: String) = save(_state.value.copy(
-        customSources = _state.value.customSources.filterNot { it.id == id }, enabledIds = _state.value.enabledIds - id
-    ))
+    fun remove(id: String) = save(_state.value.without(id))
 
     /** Downloads every enabled feed and keeps a mix of the newest headlines. */
     suspend fun refresh(): List<NewsItem> {
@@ -77,13 +84,13 @@ class NewsFeed(context: Context) {
                 NewsSource(o.getString("id"), o.getString("name"), o.getString("url"), NewsCategory.CUSTOM)
             }
         }
-        return NewsState(enabled, custom)
+        return NewsState(enabled, custom, prefs.getStringSet("removed", null) ?: emptySet())
     }
 
     private fun save(next: NewsState) {
         _state.value = next
         val custom = JSONArray(next.customSources.map { JSONObject().put("id", it.id).put("name", it.name).put("url", it.url) })
-        prefs.edit().putStringSet("enabled", next.enabledIds).putString("custom", custom.toString()).apply()
+        prefs.edit().putStringSet("enabled", next.enabledIds).putStringSet("removed", next.removedIds).putString("custom", custom.toString()).apply()
     }
 
     companion object {
