@@ -139,8 +139,20 @@ object NewsPlugin : OpenMemoPlugin {
                 }) { Text(if (busy) "Updating…" else "Update glasses") }
             }
             if (state.headlines.isNotEmpty()) {
-                SectionLabel("Headlines (3 at a time on the glasses, changing every 10 min)")
-                GroupCard {
+                // Folded by default: a bar that opens to the whole list, so the sources sit near the top.
+                var headlinesOpen by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clickable { headlinesOpen = !headlinesOpen },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (headlinesOpen) Icons.Default.ExpandMore else Icons.Default.ChevronRight, if (headlinesOpen) "Fold" else "Unfold", tint = TextMuted)
+                    Text(
+                        "HEADLINES (${state.headlines.size}; 3 AT A TIME ON THE GLASSES, CHANGING EVERY 10 MIN)",
+                        color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 12.dp)
+                    )
+                }
+                if (headlinesOpen) GroupCard {
                     state.headlines.forEachIndexed { i, item ->
                         if (i > 0) RowDivider()
                         Column(Modifier.padding(vertical = 6.dp)) {
