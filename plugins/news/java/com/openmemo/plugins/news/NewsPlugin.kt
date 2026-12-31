@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openmemo.glasses.OpenMemoApp
 import com.openmemo.glasses.bluetooth.ConnectionState
+import com.openmemo.glasses.bluetooth.GlassesEvent
 import com.openmemo.glasses.plugins.OpenMemoPlugin
 import com.openmemo.glasses.ui.GroupCard
 import com.openmemo.glasses.ui.RowDivider
@@ -72,9 +73,24 @@ object NewsPlugin : OpenMemoPlugin {
                 if (tick % (REFRESH_MS / ROTATE_MS).toInt() == 0) refreshAndSend() else sendNextPage()
             }
         }
+        // Opened on the glasses: the card asks for its list, an item for its text, or they time out.
+        scope.launch {
+            app.transport.events.collect { event ->
+                when {
+                    event is GlassesEvent.CardDataRequest && event.card == NewsOnGlasses.CARD -> {
+                        val max = event.count.coerceIn(1, NewsOnGlasses.MAX_LIST)
+                        NewsOnGlasses.send(app, sent, max = max, reply = true)
+                    }
+                    event is GlassesEvent.CardItemOpened && event.card == NewsOnGlasses.CARD ->
+                        sent.getOrNull(event.itemId - 1)?.let { NewsOnGlasses.sendDetail(app, event.kind, event.itemId, it) }
+                }
+            }
+        }
     }
 
     private var page = 0
+    /** The headlines the glasses were last sent; an item's id is its place here, from 1. */
+    @Volatile private var sent: List<NewsItem> = emptyList()
 
     private suspend fun refreshAndSend() {
         feed.refresh()
@@ -90,9 +106,10 @@ object NewsPlugin : OpenMemoPlugin {
     private suspend fun sendPage() {
         val headlines = feed.state.value.headlines
         if (headlines.isEmpty() || app.transport.status.value.state != ConnectionState.CONNECTED) return
+        sent = headlines
         val pages = (headlines.size + NewsOnGlasses.MAX_ITEMS - 1) / NewsOnGlasses.MAX_ITEMS
         val from = (page % pages) * NewsOnGlasses.MAX_ITEMS
-        NewsOnGlasses.send(app, headlines.drop(from).take(NewsOnGlasses.MAX_ITEMS))
+        NewsOnGlasses.send(app, headlines.drop(from).take(NewsOnGlasses.MAX_ITEMS), firstId = from + 1)
     }
 
     @Composable

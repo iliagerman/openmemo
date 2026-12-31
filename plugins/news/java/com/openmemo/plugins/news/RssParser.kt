@@ -7,7 +7,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
-data class NewsItem(val title: String, val source: String, val link: String, val publishedSec: Long)
+/** [summary] is the item's description as plain text, shown when the item is opened on the glasses; may be empty. */
+data class NewsItem(val title: String, val source: String, val link: String, val publishedSec: Long, val summary: String = "")
 
 /** Reads RSS 2.0 (<item>) and Atom (<entry>) feeds. */
 object RssParser {
@@ -23,13 +24,14 @@ object RssParser {
         return (0 until nodes.length).mapNotNull { i ->
             val e = nodes.item(i) as Element
             // Bluesky posts have no <title>: use the first line of the post without links.
+            val description = text(e, "description").ifEmpty { text(e, "summary") }.ifEmpty { text(e, "content") }
             val title = cleanTitle(text(e, "title").ifEmpty {
-                text(e, "description").lines().firstOrNull { it.isNotBlank() && !it.trim().startsWith("http") }.orEmpty()
+                description.lines().firstOrNull { it.isNotBlank() && !it.trim().startsWith("http") }.orEmpty()
             })
             if (title.isEmpty()) return@mapNotNull null
             val link = text(e, "link").ifEmpty { (e.getElementsByTagName("link").item(0) as? Element)?.getAttribute("href").orEmpty() }
             val date = listOf("pubDate", "published", "updated", "dc:date").firstNotNullOfOrNull { tag -> text(e, tag).takeIf { it.isNotEmpty() } }
-            NewsItem(title, sourceName, link, date?.let(::parseDate) ?: 0L)
+            NewsItem(title, sourceName, link, date?.let(::parseDate) ?: 0L, cleanTitle(description))
         }
     }
 

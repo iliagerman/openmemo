@@ -1,6 +1,7 @@
 package com.openmemo.glasses
 
-import com.openmemo.glasses.bluetooth.parseCardItemDone
+import com.openmemo.glasses.bluetooth.GlassesEvent
+import com.openmemo.glasses.bluetooth.parseCardItem
 import com.openmemo.glasses.protocol.TlvField
 import com.openmemo.glasses.protocol.TodoPayload
 import com.openmemo.glasses.service.glassesTodoPayloads
@@ -52,10 +53,16 @@ class TodoCardTests {
 
     @Test fun aTickedOffToDoIsReadAsTheGlassesSendIt() {
         // 0x02/0x12 [9, 2, {"id":2,"status":1}] with the JSON's trailing NUL (HCI capture).
-        val done = parseCardItemDone(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":1}\u0000")))!!
+        val done = parseCardItem(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":1}\u0000"))) as GlassesEvent.CardItemDone
         assertEquals(listOf(9, 2, 2), listOf(done.card, done.kind, done.itemId))
         // Echoed unchanged: without the NUL the glasses answer "invalid dashboard tlv" and the to-do stays grey.
         assertEquals("{\"id\":2,\"status\":1}\u0000", done.json)
-        assertNull(parseCardItemDone(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":0}"))))
+        assertNull(parseCardItem(listOf(TlvField.int8(9), TlvField.int8(2), TlvField.json("{\"id\":2,\"status\":0}"))))
+    }
+
+    @Test fun anOpenedNewsItemIsReadAsTheGlassesSendIt() {
+        // 0x02/0x12 [6, 1, {"id":1}] with no status: the glasses ask for the item's text (HCI capture).
+        val opened = parseCardItem(listOf(TlvField.int8(6), TlvField.int8(1), TlvField.json("{\"id\":1}\u0000")))
+        assertEquals(GlassesEvent.CardItemOpened(6, 1, 1), opened)
     }
 }

@@ -12,7 +12,15 @@ class NewsTests {
             <item><title>First &amp; best</title><link>https://a/1</link><pubDate>Sat, 28 Nov 2026 22:29:00 +0000</pubDate></item>
             </channel></rss>""")
         assertEquals("First & best", items.single().title)
+        assertEquals("", items.single().summary)
         assertEquals(1795904940L, items.single().publishedSec)
+    }
+
+    @Test
+    fun keepsTheDescriptionAsPlainText() {
+        val items = feed("""<rss><channel><item><title>Ep 1</title>
+            <description>&lt;p&gt;In this episode &amp;amp; more.&lt;/p&gt;</description></item></channel></rss>""")
+        assertEquals("In this episode & more.", items.single().summary)
     }
 
     @Test
@@ -52,5 +60,31 @@ class NewsOnGlassesTest {
         assertEquals("Headline 1", first.getString("c"))
         assertEquals("1795904940", first.getString("t"))
         org.junit.Assert.assertTrue(first.getInt("id") > 0)
+    }
+
+    @Test
+    fun itemsAreNumberedByTheirPlaceInTheHeadlines() {
+        val items = (1..12).map { NewsItem("Headline $it", "Src", "https://x/$it", 1795904940L) }
+        val page = org.json.JSONArray(NewsOnGlasses.json(items.drop(3), firstId = 4))
+        assertEquals(listOf(4, 5, 6), (0 until page.length()).map { page.getJSONObject(it).getInt("id") })
+        // Opening the card asks for up to 10 (0x02/0x10 [6, 10]); the answer is 0x02/0x11 [6, items, 1] (HCI capture).
+        val reply = NewsOnGlasses.packet(NewsOnGlasses.json(items, max = NewsOnGlasses.MAX_LIST), reply = true)
+        assertEquals(listOf(0x02, 0x11, 6, 1), listOf(reply.serviceId, reply.commandId, reply.bodyFields.first().asUint8(), reply.bodyFields.last().asUint8()))
+        assertEquals(10, org.json.JSONArray(reply.bodyFields[1].asUtf8()).length())
+    }
+
+    @Test
+    fun anOpenedItemIsAnsweredWithItsText() {
+        // 0x02/0x13 [6, kind, {"id","detail"}] with a trailing NUL, as the official app answers 0x02/0x12 (HCI capture).
+        val item = NewsItem("Headline", "Src", "https://x/1", 0L, "What happened, in a few lines.")
+        assertEquals("Headline\nWhat happened, in a few lines.", NewsOnGlasses.detail(item))
+        val pkg = NewsOnGlasses.detailPacket(1, 7, NewsOnGlasses.detail(item))
+        assertEquals(listOf(0x02, 0x13, 6, 1), listOf(pkg.serviceId, pkg.commandId, pkg.bodyFields[0].asUint8(), pkg.bodyFields[1].asUint8()))
+        val text = pkg.bodyFields[2].asUtf8()
+        org.junit.Assert.assertTrue(text.endsWith("\u0000"))
+        assertEquals(7, org.json.JSONObject(text.trimEnd('\u0000')).getInt("id"))
+        val long = NewsOnGlasses.detail(item.copy(summary = "x".repeat(2000)))
+        assertEquals(NewsOnGlasses.MAX_DETAIL, long.length)
+        assertEquals("Headline", NewsOnGlasses.detail(item.copy(summary = "")))
     }
 }

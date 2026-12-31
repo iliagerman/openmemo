@@ -93,6 +93,11 @@ sealed class GlassesEvent {
      * the phone gave the item.
      */
     data class CardItemDone(val card: Int, val kind: Int, val itemId: Int, val json: String) : GlassesEvent()
+    /**
+     * 0x02/0x12 [card, kind, {"id"}] without a status: an item was opened on the glasses, which ask for its text
+     * (seen: the News card, 6, kind 1). The answer is 0x02/0x13 [card, kind, {"id","detail"}] (HCI capture).
+     */
+    data class CardItemOpened(val card: Int, val kind: Int, val itemId: Int) : GlassesEvent()
     data class TeleprompterPageTurn(val delta: Int) : GlassesEvent()
     /** 0x01/0x49 or the 0x01/0x48 reply: the Pomodoro the glasses are running, or that it stopped. */
     data class PomodoroUpdate(val status: PomodoroStatus) : GlassesEvent()
@@ -116,14 +121,22 @@ sealed class GlassesEvent {
     data class IncomingPackage(val pkg: DataPackage) : GlassesEvent()
 }
 
-/** Reads 0x02/0x12 [card, kind, {"id","status"}]; null unless it reports an item done (status 1). */
-internal fun parseCardItemDone(fields: List<TlvField>): GlassesEvent.CardItemDone? {
+/**
+ * Reads 0x02/0x12 [card, kind, {"id", "status"?}]: an item done (status 1), an item opened (no status), or null.
+ */
+internal fun parseCardItem(fields: List<TlvField>): GlassesEvent? {
     if (fields.size < 3) return null
     // Kept as sent, with its trailing NUL: the glasses reject the echo without it ("invalid dashboard tlv").
     val json = fields[2].asUtf8()
     val obj = runCatching { org.json.JSONObject(json.trimEnd('\u0000')) }.getOrNull() ?: return null
-    if (obj.optInt("status", 0) != 1 || !obj.has("id")) return null
-    return GlassesEvent.CardItemDone(fields[0].asUint8(), fields[1].asUint8(), obj.getInt("id"), json)
+    if (!obj.has("id")) return null
+    val card = fields[0].asUint8()
+    val kind = fields[1].asUint8()
+    return when {
+        !obj.has("status") -> GlassesEvent.CardItemOpened(card, kind, obj.getInt("id"))
+        obj.optInt("status") == 1 -> GlassesEvent.CardItemDone(card, kind, obj.getInt("id"), json)
+        else -> null
+    }
 }
 
 /**
@@ -672,7 +685,7 @@ class GlassesTransport(
                     val card = pkg.bodyFields.getOrNull(0)?.asUint8() ?: -1
                     _events.tryEmit(GlassesEvent.CardDataRequest(card, pkg.bodyFields.getOrNull(1)?.asUint8() ?: 0))
                 }
-                0x12 -> parseCardItemDone(pkg.bodyFields)?.let { _events.tryEmit(it) }
+                0x12 -> parseCardItem(pkg.bodyFields)?.let { _events.tryEmit(it) }
             }
             MemoProtocol.SVC_STORAGE -> {
                 val f = pkg.bodyFields
