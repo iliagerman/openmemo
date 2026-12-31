@@ -206,10 +206,7 @@ data class AppSettings(
     val quickReplies: List<String> = QuickReplies.defaults(appLanguage),
 
     // Teleprompter
-    val teleFontSize: Int = 28,
-    val teleLineSpace: Int = 8,
     val teleCharsPerLine: Int = 28,
-    val teleLinesPerPage: Int = 4,
     val teleWpm: Int = 130,
     val teleVolumeKeyTurn: Boolean = true,
 
@@ -442,10 +439,7 @@ class SettingsStore(context: Context) {
             allowedPackages = prefs.getStringSet("allowed_pkgs", d.allowedPackages)?.toSet() ?: d.allowedPackages,
             blockedPackages = prefs.getStringSet("blocked_pkgs", d.blockedPackages)?.toSet() ?: d.blockedPackages,
             quickReplies = replies,
-            teleFontSize = prefs.getInt("tele_font", d.teleFontSize),
-            teleLineSpace = prefs.getInt("tele_line_space", d.teleLineSpace),
             teleCharsPerLine = prefs.getInt("tele_chars_line", d.teleCharsPerLine),
-            teleLinesPerPage = prefs.getInt("tele_lines_page", d.teleLinesPerPage),
             teleWpm = prefs.getInt("tele_wpm", d.teleWpm),
             teleVolumeKeyTurn = prefs.getBoolean("tele_vol_turn", d.teleVolumeKeyTurn),
             aiLanguage = prefs.getString("ai_lang", language.speechTag)?.takeIf { it in AppSettings.SPEECH_TAGS } ?: language.speechTag,
@@ -553,10 +547,7 @@ class SettingsStore(context: Context) {
             putStringSet("allowed_pkgs", s.allowedPackages.toSet())
             putStringSet("blocked_pkgs", s.blockedPackages.toSet())
             putString("quick_replies_v2", JSONArray(s.quickReplies).toString())
-            putInt("tele_font", s.teleFontSize)
-            putInt("tele_line_space", s.teleLineSpace)
             putInt("tele_chars_line", s.teleCharsPerLine)
-            putInt("tele_lines_page", s.teleLinesPerPage)
             putInt("tele_wpm", s.teleWpm)
             putBoolean("tele_vol_turn", s.teleVolumeKeyTurn)
             putString("ai_lang", s.aiLanguage)

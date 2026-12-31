@@ -215,14 +215,8 @@ fun TeleprompterScreen(app: OpenMemoApp) {
             SliderRow("Auto-Scroll Speed (WPM)", settings.teleWpm, 50..260) { v ->
                 app.settingsStore.update { it.copy(teleWpm = v) }
             }
-            SliderRow("Font Size (px)", settings.teleFontSize, 18..42) { v ->
-                app.settingsStore.update { it.copy(teleFontSize = v) }
-            }
             SliderRow("Chars per Line", settings.teleCharsPerLine, 16..46) { v ->
                 app.settingsStore.update { it.copy(teleCharsPerLine = v) }
-            }
-            SliderRow("Lines per Page", settings.teleLinesPerPage, 2..6) { v ->
-                app.settingsStore.update { it.copy(teleLinesPerPage = v) }
             }
             SettingToggle("Turn pages with phone Volume Up / Down keys", settings.teleVolumeKeyTurn) { v ->
                 app.settingsStore.update { it.copy(teleVolumeKeyTurn = v) }
