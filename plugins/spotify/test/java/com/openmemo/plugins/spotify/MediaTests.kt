@@ -110,7 +110,10 @@ class MediaTests {
 
     @Test
     fun aNewTitleAtTheStartIsANewTrackEvenWithTheSameRest() {
-        val a = MediaMath.Track("Part 1", "Show", "Album", 0)
+        val a = MediaMath.Track("Part 1", "Show", "Album", 600_000)
         assertEquals(true, MediaMath.isNewTrack(a, a.copy(title = "Part 2"), 1_000))
+        // Read aloud has no length and starts each sentence at position 0: still lines, not tracks.
+        val sentence = MediaMath.Track("First sentence.", "Feed - Article", "Feed", 0)
+        assertEquals(false, MediaMath.isNewTrack(sentence, sentence.copy(title = "Second sentence."), 0))
     }
 }

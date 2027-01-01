@@ -38,12 +38,13 @@ object MediaMath {
     /**
      * Whether [next] is a new track, worth a pop-up on the glasses. Some players (Salt Player) put the current lyric
      * line in the title as the song plays, keeping the rest: a title that changes mid-song with the same artist,
-     * album and length is a lyric line. A new title near the start ([START_MS]) is a new track even so.
+     * album and length is a lyric line. A new title near the start ([START_MS]) of a track with a known length is a
+     * new track even so; without a length (OpenMemo's read aloud, whose title is the sentence) it's a line.
      */
     fun isNewTrack(previous: Track?, next: Track, positionMs: Long): Boolean = when {
         previous == null -> true
         previous.artist != next.artist || previous.album != next.album || previous.durationMs != next.durationMs -> true
-        previous.title != next.title -> positionMs < START_MS
+        previous.title != next.title -> next.durationMs > 0 && positionMs < START_MS
         else -> false
     }
 

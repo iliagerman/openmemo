@@ -27,6 +27,10 @@ data class Article(val key: String, val title: String, val source: String, val t
  * OpenMemo's podcast player: the Media page, the glasses' shortcuts, the lock screen and the notification
  * shade control it. Previous and Next move a paragraph; pausing and playing again carries on from the
  * paragraph it was in.
+ *
+ * Like Salt Player does with lyrics, the session's title is the sentence being spoken and its artist is
+ * "source - article": Android passes the track details to the glasses, whose Lyrics card shows each new
+ * title as the next line, so the article scrolls by on the card as it's read.
  */
 class ArticleReader(private val context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -70,10 +74,8 @@ class ArticleReader(private val context: Context) {
         _article.value = article
         chunks = Reading.chunks(article.title, article.text, TextToSpeech.getMaxSpeechInputLength())
         index = 0
-        session.setMetadata(MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, article.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, article.source)
-            .build())
+        line = ""
+        showLine(article.title)
         session.isActive = true
         resume()
     }
@@ -144,8 +146,33 @@ class ArticleReader(private val context: Context) {
         }
     }
 
+    private var line = ""
+
+    /** Puts [text] in the session's title, for the glasses' Lyrics card (and the system's media controls). */
+    private fun showLine(text: String) {
+        val a = _article.value ?: return
+        if (text.isBlank() || text == line) return
+        line = text
+        session.setMetadata(MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, text)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "${a.source} - ${a.title}")
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, a.source)
+            .build())
+    }
+
     private val progress = object : UtteranceProgressListener() {
-        override fun onStart(id: String?) { id?.toIntOrNull()?.let { index = it } }
+        override fun onStart(id: String?) {
+            val i = id?.toIntOrNull() ?: return
+            index = i
+            // Engines that don't report words still show each paragraph's first sentence.
+            chunks.getOrNull(i)?.let { showLine(Reading.sentenceAt(it, 0)) }
+        }
+
+        // The word being spoken: show its sentence when that changes.
+        override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+            val i = id?.toIntOrNull() ?: return
+            chunks.getOrNull(i)?.let { showLine(Reading.sentenceAt(it, start)) }
+        }
         override fun onDone(id: String?) {
             val i = id?.toIntOrNull() ?: return
             if (i == chunks.size - 1) {
@@ -212,6 +239,18 @@ object Reading {
         if (current.isNotEmpty()) out += current.toString()
         return out
     }
+
+    /** The sentence of [text] that [offset] falls in, trimmed. */
+    fun sentenceAt(text: String, offset: Int): String {
+        var start = 0
+        for (m in SENTENCE_END.findAll(text)) {
+            if (m.range.last >= offset) return text.substring(start, m.range.first).trim().ifEmpty { text.trim() }
+            start = m.range.last + 1
+        }
+        return text.substring(start.coerceAtMost(text.length)).trim()
+    }
+
+    private val SENTENCE_END = Regex("(?<=[.!?…])\\s+")
 
     /** Hebrew for text in Hebrew script, else the phone's language. */
     fun locale(text: String): Locale =

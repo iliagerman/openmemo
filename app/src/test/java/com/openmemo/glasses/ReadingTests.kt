@@ -36,4 +36,14 @@ class ReadingTests {
         assertEquals("he", Reading.locale("שלום עולם").language)
         assertEquals(Locale.getDefault(), Reading.locale("Hello"))
     }
+
+    @Test
+    fun findsTheSentenceBeingSpoken() {
+        val text = "First one. Second one! Third… Last"
+        assertEquals("First one.", Reading.sentenceAt(text, 0))
+        assertEquals("First one.", Reading.sentenceAt(text, 6))
+        assertEquals("Second one!", Reading.sentenceAt(text, 11))
+        assertEquals("Third…", Reading.sentenceAt(text, 24))
+        assertEquals("Last", Reading.sentenceAt(text, 31))
+    }
 }

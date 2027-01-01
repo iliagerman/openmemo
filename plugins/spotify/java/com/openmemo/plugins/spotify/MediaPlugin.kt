@@ -157,11 +157,11 @@ object MediaPlugin : OpenMemoPlugin {
         if (n != null && n.durationMs > 0) Position(n)
         // Both of OpenMemo's players have its name: the title says which. Only podcasts have speed and a timer here.
         val episode by podcasts.episode.collectAsState()
-        val article by app.articleReader.article.collectAsState()
         val ours = n != null && n.packageName == LocalContext.current.packageName
+        // Read aloud's title is the sentence being spoken, so it's told apart as the one that isn't the episode.
         val kind = when {
             ours && n?.title == episode?.title -> MediaMath.Kind.PODCAST
-            ours && n?.title == article?.title -> MediaMath.Kind.READ_ALOUD
+            ours -> MediaMath.Kind.READ_ALOUD
             else -> MediaMath.Kind.OTHER
         }
         if (kind == MediaMath.Kind.PODCAST) PodcastExtras()
