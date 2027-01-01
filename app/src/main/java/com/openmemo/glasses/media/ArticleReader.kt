@@ -57,6 +57,8 @@ class ArticleReader(private val context: Context) {
     private var job: Job? = null
     private var player: MediaPlayer? = null
     private val resumed = MutableStateFlow(true)
+    /** Counts articles, so a sentence still rendering for an earlier one isn't taken for this one's. */
+    private var generation = 0
 
     private val _article = MutableStateFlow<Article?>(null)
     val article: StateFlow<Article?> = _article.asStateFlow()
@@ -88,6 +90,7 @@ class ArticleReader(private val context: Context) {
     fun read(article: Article, speed: Float = 1f) {
         if (_article.value?.key == article.key) { resume(); return }
         close()
+        generation++
         rate = speed
         _article.value = article
         pieces = Reading.pieces(article.title, article.text, TextToSpeech.getMaxSpeechInputLength())
@@ -130,6 +133,8 @@ class ArticleReader(private val context: Context) {
         job?.cancel(); job = null
         releasePlayer()
         rendered.clear()
+        waiting.clear()
+        tts?.stop()
         dir.deleteRecursively()
         _article.value = null
         session.isActive = false
@@ -165,7 +170,8 @@ class ArticleReader(private val context: Context) {
         val mp = MediaPlayer()
         player = mp
         mp.setAudioAttributes(ATTRIBUTES)
-        mp.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
+        // A finished player is let go at once: starting it again (on resume) would replay its sentence.
+        mp.setOnCompletionListener { if (player === mp) releasePlayer(); if (cont.isActive) cont.resume(Unit) }
         mp.setOnErrorListener { _, what, _ -> Log.w(TAG, "playing a sentence failed ($what)"); if (cont.isActive) cont.resume(Unit); true }
         runCatching { mp.setDataSource(file.path); mp.prepare(); mp.start() }
             .onFailure { Log.w(TAG, "sentence file: ${it.message}"); if (cont.isActive) cont.resume(Unit) }
@@ -184,12 +190,13 @@ class ArticleReader(private val context: Context) {
         rendered[i] = done
         val engine = engine() ?: run { done.complete(null); return }
         dir.mkdirs()
-        val file = File(dir, "$i.wav")
+        val id = "$generation:$i"
+        val file = File(dir, "$generation-$i.wav")
         engine.setSpeechRate(rate)
         engine.setLanguage(Reading.locale(_article.value?.text.orEmpty()))
-        waiting[i.toString()] = done to file
-        if (engine.synthesizeToFile(pieces[i].text, Bundle(), file, i.toString()) != TextToSpeech.SUCCESS) {
-            waiting.remove(i.toString()); done.complete(null)
+        waiting[id] = done to file
+        if (engine.synthesizeToFile(pieces[i].text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
+            waiting.remove(id); done.complete(null)
         }
     }
 
@@ -208,7 +215,17 @@ class ArticleReader(private val context: Context) {
 
     private val progress = object : UtteranceProgressListener() {
         override fun onStart(id: String?) {}
-        override fun onDone(id: String?) { waiting.remove(id)?.let { (d, f) -> d.complete(f) } }
+        override fun onDone(id: String?) {
+            val (done, file) = waiting.remove(id) ?: return
+            // Some engines (SherpaTTS) report done before the file is whole, or with a header that undercounts the
+            // sound: wait for the file to stop growing, then set the header's lengths from its size.
+            scope.launch(Dispatchers.IO) {
+                var size = -1L
+                repeat(20) { if (file.length() == size) return@repeat; size = file.length(); kotlinx.coroutines.delay(50) }
+                runCatching { Wav.fixLengths(file) }.onFailure { Log.w(TAG, "wav header: ${it.message}") }
+                done.complete(file)
+            }
+        }
         @Deprecated("Deprecated in Java")
         override fun onError(id: String?) { Log.w(TAG, "rendering $id failed"); waiting.remove(id)?.first?.complete(null) }
     }
@@ -312,4 +329,31 @@ object Reading {
     /** Hebrew for text in Hebrew script, else the phone's language. */
     fun locale(text: String): Locale =
         if (text.any { it in '֐'..'׿' }) Locale.forLanguageTag("he-IL") else Locale.getDefault()
+}
+
+/** WAV files as speech engines write them. */
+object Wav {
+    /**
+     * Sets the RIFF and data chunk lengths from the file's real size, for engines that write them before the
+     * sound is all there. A file that isn't RIFF/WAVE, or has no data chunk, is left alone.
+     */
+    fun fixLengths(file: File) {
+        java.io.RandomAccessFile(file, "rw").use { f ->
+            if (f.length() < 12) return
+            val head = ByteArray(12).also { f.readFully(it) }
+            if (String(head, 0, 4, Charsets.US_ASCII) != "RIFF" || String(head, 8, 4, Charsets.US_ASCII) != "WAVE") return
+            var pos = 12L
+            while (pos + 8 <= f.length()) {
+                f.seek(pos)
+                val id = ByteArray(4).also { f.readFully(it) }
+                val size = Integer.reverseBytes(f.readInt()).toLong() and 0xFFFFFFFFL
+                if (String(id, Charsets.US_ASCII) == "data") {
+                    f.seek(pos + 4); f.writeInt(Integer.reverseBytes((f.length() - pos - 8).toInt()))
+                    f.seek(4); f.writeInt(Integer.reverseBytes((f.length() - 8).toInt()))
+                    return
+                }
+                pos += 8 + size + (size and 1)
+            }
+        }
+    }
 }

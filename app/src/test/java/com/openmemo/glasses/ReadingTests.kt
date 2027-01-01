@@ -52,4 +52,19 @@ class ReadingTests {
         assertEquals(0, Reading.paragraphStart(pieces, 2, -1))
         assertEquals(pieces.indexOfFirst { it.text == "Three." }, Reading.paragraphStart(pieces, 4, 1))
     }
+
+    @Test
+    fun aWavHeaderThatUndercountsTheSoundIsCorrected() {
+        val f = java.io.File.createTempFile("speech", ".wav")
+        fun le(v: Int) = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(v).array()
+        val fmt = ByteArray(16)
+        // Written as if the sound were 10 bytes, with 1000 bytes of it really there.
+        f.writeBytes("RIFF".toByteArray() + le(36 + 10) + "WAVE".toByteArray() + "fmt ".toByteArray() + le(16) + fmt +
+            "data".toByteArray() + le(10) + ByteArray(1000))
+        com.openmemo.glasses.media.Wav.fixLengths(f)
+        val b = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(f.length().toInt() - 8, b.getInt(4))
+        assertEquals(1000, b.getInt(40))
+        f.delete()
+    }
 }
