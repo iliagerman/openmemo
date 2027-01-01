@@ -96,4 +96,21 @@ class MediaTests {
         assert(MediaMath.buttonsHint(MediaMath.Kind.READ_ALOUD, "OpenMemo").contains("paragraph"))
         assert(MediaMath.buttonsHint(MediaMath.Kind.OTHER, "Spotify").contains("track in Spotify"))
     }
+
+    @Test
+    fun aLyricLineInTheTitleIsNotANewTrack() {
+        // Salt Player: the title is the lyric line, the artist carries the song.
+        val line1 = MediaMath.Track("Eurus", "Enya - Caribbean Blue", "Shepherd Moons", 236_000)
+        val line2 = line1.copy(title = "Afer Ventus")
+        assertEquals(true, MediaMath.isNewTrack(null, line1, 0))
+        assertEquals(false, MediaMath.isNewTrack(line1, line2, 40_000))
+        val nextSong = MediaMath.Track("Angeles", "Enya - Angeles", "Shepherd Moons", 238_000)
+        assertEquals(true, MediaMath.isNewTrack(line2, nextSong, 200))
+    }
+
+    @Test
+    fun aNewTitleAtTheStartIsANewTrackEvenWithTheSameRest() {
+        val a = MediaMath.Track("Part 1", "Show", "Album", 0)
+        assertEquals(true, MediaMath.isNewTrack(a, a.copy(title = "Part 2"), 1_000))
+    }
 }

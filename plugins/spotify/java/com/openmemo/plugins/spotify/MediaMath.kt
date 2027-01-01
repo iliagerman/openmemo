@@ -32,6 +32,23 @@ object MediaMath {
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
     }
 
+    /** What identifies a track, beyond its title. */
+    data class Track(val title: String, val artist: String, val album: String, val durationMs: Long)
+
+    /**
+     * Whether [next] is a new track, worth a pop-up on the glasses. Some players (Salt Player) put the current lyric
+     * line in the title as the song plays, keeping the rest: a title that changes mid-song with the same artist,
+     * album and length is a lyric line. A new title near the start ([START_MS]) is a new track even so.
+     */
+    fun isNewTrack(previous: Track?, next: Track, positionMs: Long): Boolean = when {
+        previous == null -> true
+        previous.artist != next.artist || previous.album != next.album || previous.durationMs != next.durationMs -> true
+        previous.title != next.title -> positionMs < START_MS
+        else -> false
+    }
+
+    private const val START_MS = 5_000L
+
     /** The skips on the Media page, in seconds: the ones Material has circled icons for. */
     val SKIPS = listOf(5, 10, 30)
 

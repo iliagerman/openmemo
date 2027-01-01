@@ -63,7 +63,7 @@ class MediaWatcher(private val context: Context, private val transport: GlassesT
     /** Every active session, each with a callback so another app starting to play is noticed. */
     private var watched: List<MediaController> = emptyList()
     private var attached = false
-    private var lastAnnounced = ""
+    private var lastTrack: MediaMath.Track? = null
 
     private val _nowPlaying = MutableStateFlow<NowPlaying?>(null)
     val nowPlaying: StateFlow<NowPlaying?> = _nowPlaying.asStateFlow()
@@ -219,9 +219,11 @@ class MediaWatcher(private val context: Context, private val transport: GlassesT
             canSeek = (state?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L
         )
         _nowPlaying.value = now
-        if (now.playing && now.title.isNotBlank() && now.title != lastAnnounced) {
-            lastAnnounced = now.title
-            announce(now)
+        val track = MediaMath.Track(now.title, now.artist, now.album, now.durationMs)
+        if (now.playing && now.title.isNotBlank() && track != lastTrack) {
+            val fresh = MediaMath.isNewTrack(lastTrack, track, now.positionAt(SystemClock.elapsedRealtime()))
+            lastTrack = track
+            if (fresh) announce(now)
         }
     }
 
