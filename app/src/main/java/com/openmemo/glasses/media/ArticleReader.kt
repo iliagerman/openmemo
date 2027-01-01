@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -51,7 +52,6 @@ class ArticleReader(private val context: Context) {
     private var tts: TextToSpeech? = null
     private var engineReady: CompletableDeferred<TextToSpeech?>? = null
     private var pieces: List<Reading.Piece> = emptyList()
-    private val rendered = HashMap<Int, CompletableDeferred<File?>>()
     private var index = 0
     private var rate = 1f
     private var job: Job? = null
@@ -124,7 +124,7 @@ class ArticleReader(private val context: Context) {
         if (_article.value == null || pieces.isEmpty()) return
         index = Reading.paragraphStart(pieces, index, by)
         chunkLine(index)
-        if (_playing.value) playFrom(index) else { job?.cancel(); releasePlayer() }
+        if (_playing.value) playFrom(index) else { tts?.stop(); waiting.clear(); job?.cancel(); releasePlayer() }
     }
 
     /** Stops and unloads the article. */
@@ -132,7 +132,6 @@ class ArticleReader(private val context: Context) {
         if (_playing.value) stopped()
         job?.cancel(); job = null
         releasePlayer()
-        rendered.clear()
         waiting.clear()
         tts?.stop()
         dir.deleteRecursively()
@@ -141,21 +140,34 @@ class ArticleReader(private val context: Context) {
         notifier.hide()
     }
 
-    /** Plays each piece from [from], rendering a couple ahead, showing each as it starts. */
+    /**
+     * Plays each piece from [from], showing each as it starts. The engine renders them one at a time (SherpaTTS cut
+     * sentences short when asked for the next, or given its voice again, mid-render), at most [AHEAD] ahead.
+     */
     private fun playFrom(from: Int) {
+        if (job?.isActive == true) {
+            // Whatever the engine is still rendering for the old place must not overlap the new.
+            tts?.stop(); waiting.clear()
+        }
         job?.cancel()
         releasePlayer()
         resumed.value = true
         job = scope.launch {
-            for (i in from until pieces.size) {
+            val ready = Channel<Pair<Int, File?>>(AHEAD)
+            launch {
+                val engine = engine()
+                engine?.setSpeechRate(rate)
+                engine?.setLanguage(Reading.locale(_article.value?.text.orEmpty()))
+                for (j in from until pieces.size) ready.send(j to render(j))
+                ready.close()
+            }
+            for ((i, file) in ready) {
                 index = i
-                for (ahead in i..minOf(i + AHEAD, pieces.size - 1)) render(ahead)
-                val file = rendered[i]?.await() ?: continue
+                file ?: continue
                 resumed.first { it }
                 chunkLine(i)
                 playFile(file)
                 runCatching { file.delete() }
-                rendered.remove(i)
             }
             // The end: next time it starts again from the title.
             index = pieces.size
@@ -183,21 +195,18 @@ class ArticleReader(private val context: Context) {
         player = null
     }
 
-    /** Starts the engine rendering piece [i] to a file, once. */
-    private suspend fun render(i: Int) {
-        if (rendered.containsKey(i)) return
+    /** Renders piece [i] to a file and waits for it; null if the engine couldn't. */
+    private suspend fun render(i: Int): File? {
+        val engine = engine() ?: return null
         val done = CompletableDeferred<File?>()
-        rendered[i] = done
-        val engine = engine() ?: run { done.complete(null); return }
         dir.mkdirs()
         val id = "$generation:$i"
         val file = File(dir, "$generation-$i.wav")
-        engine.setSpeechRate(rate)
-        engine.setLanguage(Reading.locale(_article.value?.text.orEmpty()))
         waiting[id] = done to file
         if (engine.synthesizeToFile(pieces[i].text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
-            waiting.remove(id); done.complete(null)
+            waiting.remove(id); return null
         }
+        return done.await()
     }
 
     private val waiting = java.util.concurrent.ConcurrentHashMap<String, Pair<CompletableDeferred<File?>, File>>()
