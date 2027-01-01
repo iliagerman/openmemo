@@ -1,6 +1,14 @@
 package com.openmemo.plugins.news
 
+/** Where a built-in source starts out; the user can rename, add and remove categories and move sources ([NewsGroup]). */
 enum class NewsCategory(val label: String) { AI("AI"), TECH("Tech"), FINANCE("Finance"), SOCIAL("Bluesky"), ISRAEL("Israel"), CUSTOM("My feeds") }
+
+/** A category as the user sees it on the News page. The defaults are named after [NewsCategory]. */
+data class NewsGroup(val id: String, val name: String) {
+    companion object {
+        val DEFAULTS = NewsCategory.entries.map { NewsGroup(it.name, it.label) }
+    }
+}
 
 /** An RSS or Atom feed. [enabledByDefault] sources make up the default dashboard news. */
 data class NewsSource(

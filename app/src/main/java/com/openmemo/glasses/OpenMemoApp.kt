@@ -26,10 +26,15 @@ class OpenMemoApp : Application() {
     lateinit var voiceAi: VoiceAiEngine
         private set
     lateinit var teleprompterVoice: TeleprompterVoiceFollower
+    lateinit var teleprompter: com.openmemo.glasses.service.TeleprompterSession
         private set
     lateinit var miniAppRepo: MiniAppRepository
         private set
     lateinit var calendarSync: CalendarSyncManager
+        private set
+    lateinit var todoSync: com.openmemo.glasses.service.TodoSyncManager
+    lateinit var weatherSync: com.openmemo.glasses.service.WeatherSyncManager
+    lateinit var pomodoro: com.openmemo.glasses.service.PomodoroManager
         private set
     lateinit var screenshotManager: GlassesScreenshotManager
         private set
@@ -41,6 +46,8 @@ class OpenMemoApp : Application() {
         private set
     lateinit var recordings: RecordingManager
         private set
+    /** Reads news articles aloud (News page, Media page). Made on first use. */
+    val articleReader by lazy { com.openmemo.glasses.media.ArticleReader(this) }
     lateinit var uploads: UploadQueue
         private set
     lateinit var transcriptions: com.openmemo.glasses.transcription.TranscriptionManager
@@ -58,6 +65,8 @@ class OpenMemoApp : Application() {
     lateinit var commandClassifier: com.openmemo.glasses.ai.GemmaCommandClassifier
         private set
     lateinit var assistant: AssistantController
+    lateinit var directAi: com.openmemo.glasses.ai.DirectAi
+    lateinit var replyPlayer: ReplyPlayer
         private set
 
     override fun onCreate() {
@@ -65,8 +74,14 @@ class OpenMemoApp : Application() {
         settingsStore = SettingsStore(this)
         transport = GlassesTransport(this, settingsStore)
         teleprompterVoice = TeleprompterVoiceFollower(this, settingsStore)
+        teleprompter = com.openmemo.glasses.service.TeleprompterSession(this)
         miniAppRepo = MiniAppRepository(this)
         calendarSync = CalendarSyncManager(this, settingsStore, transport)
+        todoSync = com.openmemo.glasses.service.TodoSyncManager(
+            settingsStore, transport, com.openmemo.glasses.tasks.TaskSources(this)
+        )
+        weatherSync = com.openmemo.glasses.service.WeatherSyncManager(this, settingsStore, transport)
+        pomodoro = com.openmemo.glasses.service.PomodoroManager(settingsStore, transport)
         screenshotManager = GlassesScreenshotManager(this, transport)
         secretStore = SecretStore(this)
         voiceAi = VoiceAiEngine(this, settingsStore, transport, secretStore)
@@ -101,9 +116,11 @@ class OpenMemoApp : Application() {
         if (settingsStore.settings.value.commandMatcher == com.openmemo.glasses.data.CommandMatcher.GEMMA && commandClassifier.isInstalled()) {
             commandClassifier.warmUpInBackground()
         }
+        directAi = com.openmemo.glasses.ai.DirectAi(settingsStore, secretStore)
+        replyPlayer = ReplyPlayer(this, settingsStore, transport, com.openmemo.glasses.ai.SpokenAnswers(this, settingsStore, secretStore))
         assistant = AssistantController(
-            settingsStore, transport, voiceAi, aiClient, aiInbox,
-            ReplyPlayer(this, settingsStore, transport), recordings, uploads, commandClassifier, transcriptions
+            settingsStore, transport, voiceAi, aiClient, directAi, aiInbox,
+            replyPlayer, recordings, uploads, commandClassifier, transcriptions
         )
         aiClient.restart()
         Plugins.all.forEach { it.start(this) }

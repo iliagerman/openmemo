@@ -5,7 +5,7 @@
 OpenMemo talks to the glasses directly over Bluetooth. It doesn't use the MemoMind cloud and needs no
 account. It adds features the official app doesn't have:
 
-- Hebrew on the lens
+- English, Hebrew and Spanish
 - a teleprompter that follows your voice
 - voice commands that run on the phone
 - your own AI assistant
@@ -34,11 +34,12 @@ account. It adds features the official app doesn't have:
   - [News on the dashboard](#news-on-the-dashboard)
   - [Your own AI service](#your-own-ai-service)
   - [Recordings](#recordings)
-  - [Transcription (Hebrew and English)](#transcription-hebrew-and-english)
+  - [Language](#language)
+  - [Transcription (English, Hebrew and Spanish)](#transcription-english-hebrew-and-spanish)
   - [My day and the memory AI](#my-day-and-the-memory-ai)
   - [Google account: Drive and Gmail](#google-account-drive-and-gmail)
   - [Teleprompter](#teleprompter)
-  - [Maps and Spotify](#maps-and-spotify)
+  - [Maps and Media](#maps-and-media)
   - [Glasses settings](#glasses-settings)
 - [Apps (plugins)](#apps-plugins)
 - [Build from source](#build-from-source)
@@ -48,8 +49,10 @@ account. It adds features the official app doesn't have:
 
 ## Features
 
-- **Hebrew on the glasses.** OpenMemo renders Hebrew glyphs on the phone and uploads them to the
-  glasses. Hebrew then shows up correctly in notifications, the teleprompter, AI answers, news and navigation.
+- **English, Hebrew and Spanish.** Settings → System Language sets what OpenMemo listens for, what
+  recordings are transcribed to, and what the lens can draw, and with them what your AI answers in. OpenMemo
+  renders the letters the glasses' own font lacks — the Hebrew alef-beit, Spanish accents — on the phone and
+  uploads them, so the language shows up correctly in notifications, the teleprompter, AI answers, news and navigation.
 - **Calendar without the crash.** Your phone calendar is read locally and the next events go straight to the
   glasses' dashboard. There's no cloud upload, so large calendars, which make the official app's sync
   fail, just work.
@@ -75,7 +78,7 @@ account. It adds features the official app doesn't have:
 - **Meeting recording** from the glasses, **transcribed in Hebrew or English** on the phone (Whisper, offline)
   or in the cloud (OpenAI, ElevenLabs, your own server). Optional all-day recording is off by default.
 - **Maps.** Start directions in Google Maps and every turn appears on the glasses' native navigation screen.
-- **Spotify.** See the current song, control playback, and get a pop-up on the glasses for each new song.
+- **Media.** See what's playing in Spotify or any other app, control and seek it, and get a pop-up on the glasses for each new track.
 - **Glasses controls:**
   - the 3 shortcuts-panel slots
   - head-up wake and wear detection
@@ -102,7 +105,7 @@ tested on a Pixel 9a with Android 16.
 2. **Close the official MemoMind app** (force-stop it). The glasses accept only one app on their data channel.
 3. Open OpenMemo and allow **Bluetooth**, **Microphone**, **Calendar** and **Notifications**.
 4. On the **Home** screen, tap **Connect**. Next time it reconnects by itself.
-5. For notifications, Maps and Spotify, give OpenMemo **notification access**: Settings → Notifications in
+5. For notifications, Maps and Media, give OpenMemo **notification access**: Settings → Notifications in
    the app opens the system screen.
 6. After installing an update, **open the app once**. Android lets OpenMemo use the microphone in the
    background only after that.
@@ -111,13 +114,37 @@ tested on a Pixel 9a with Android 16.
 
 | Where | What |
 |---|---|
-| **Home** | Glasses status, battery, AI service status, the active recording, big buttons (My day, Teleprompter, Apps, Recordings) |
+| **Device** | The glasses: status, battery, the active recording, and what the glasses show: Quick Launch, Status area (clock), Component area (Home cards) and Display |
 | **On the glasses** | Long-press the temple to talk (commands or the AI); shortcuts panel with your 3 actions |
-| **AI** | History of questions and answers; ask from the glasses |
+| **AI** | The agent at a glance (Who answers, speech to text, voice, commands, extended features; tap for Agent Settings), then the history of questions and answers |
 | **Record** | Meetings and all-day recording |
 | **Prompter** | Scripts for the teleprompter |
-| **Apps** | News, Maps, Spotify, your plugins and web mini-apps |
-| **Settings** | Glasses, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
+| **More** | The apps that aren't in the bottom bar (Notifications, News, Maps, Media, your plugins), and your web mini-apps. Hold an app to drag it onto the bar, or drag one up from the bar to put it back. **Settings → App layout** does the same with switches |
+| **Settings** | Glasses (pairing, temple button, wake word), System Language, AI service (speech, voice commands), Recordings, Notifications, App layout, Advanced |
+
+### Language
+
+**Settings → System Language** has a picker for each language setting, and each lists only the languages that
+setting supports:
+
+- **👓 Glasses:** the glasses' own menu, in the official app's eleven languages and order (Simplified Chinese,
+  Traditional Chinese, English, Japanese, Korean, German, French, Spanish, Italian, Russian, Portuguese).
+  Needs the glasses connected.
+- **📱 App:** English, Hebrew or Spanish. It sets the letters preloaded for the lens, and the quick replies
+  and example teleprompter script until you edit them. Hebrew adds a *Visual RTL shaping* switch.
+- **👂 Listens:** the speech language (also Settings → Agent Settings → Speech language): one of the three, or
+  **Mixed** (an Android 14+ recognizer detects English, Hebrew or Spanish as you speak; cloud providers detect
+  it themselves).
+- **📝 Recordings:** the transcription language (also Settings → Recordings → Language): one of the three, or
+  **Detect** per recording.
+- **🗣 Answers** isn't a picker: the AI answers in the 👂 language, or the 📱 one while listening is Mixed
+  (`lang`, see [docs/AI_SERVICE_PROTOCOL.md](docs/AI_SERVICE_PROTOCOL.md)).
+
+Each picker changes only its own setting. **Help** on the page explains each one.
+
+Voice commands understand all three languages whatever you select — people say "next song", "השיר הבא" or
+"la siguiente canción". The official app sets the glasses' menu to its own choice each time it connects, so
+the last app to connect wins.
 
 ### Voice: long-press the temple
 
@@ -129,7 +156,7 @@ tested on a Pixel 9a with Android 16.
 
 ### Speech to text
 
-**Settings → AI service → Speech to text → Provider**:
+**Settings → Agent Settings → Speech to text → Provider**:
 
 | Provider | Microphone | Cost | Notes |
 |---|---|---|---|
@@ -137,21 +164,23 @@ tested on a Pixel 9a with Android 16.
 | **Phone on-device** | the glasses' | free, offline | Android's offline recognizer (Android 12+). Best for English. |
 | **OpenAI** | the glasses' | paid | Paste an OpenAI API key. |
 | **ElevenLabs** | the glasses' | paid | Paste an ElevenLabs API key (Scribe). |
-| **Custom** | the glasses' | your server | Any OpenAI-compatible `/v1/audio/transcriptions` server, e.g. [tools/whisper-server](tools/whisper-server). |
+| **Custom** | the glasses' | your server | Any OpenAI-compatible `/v1/audio/transcriptions` server, e.g. [tools/whisper-server](tools/whisper-server). Set the **Model** your server expects (default `whisper-1`). |
 
 - Keys are stored encrypted on the phone.
-- Set **Speech language** (Hebrew or English) on the same screen.
+- Set **Speech language** on the same screen (also Settings → System Language → 👂 Listens): English, Hebrew or
+  Spanish, or **Mixed**, which lets the recognizer hear any of them (Android 14+ switches languages while you
+  speak; other recognizers use the app's own language).
 - Hebrew note: Google's recognizers can only use the glasses mic for languages with an offline speech pack,
   and Hebrew has none. For Hebrew through the glasses mic, use OpenAI, ElevenLabs or a Custom server.
 
 ### Voice commands and EmbeddingGemma
 
-**Settings → AI service → Voice commands** decides what counts as a command and what goes to your AI service.
+**Settings → Agent Settings → Voice commands** decides what counts as a command and what goes to your AI service.
 
 - **EmbeddingGemma on the phone** (default): the model decides. It understands free wording ("I don't like this
   song", "shut the music off"), runs fully on the phone and needs no internet. If it says a sentence isn't a
   command, the sentence goes to the AI. A bare command word ("next", "pause", "הקלט פגישה") runs at once.
-  It needs the model files (below); until they are imported, Home shows **Command model is off**.
+  It needs the model files (below); until they are imported, Home shows **Commands: Phrases only**.
 - **Exact phrases**: "next", "pause", "record meeting", "הקלט פגישה"… Short utterances only, so questions
   about songs or recordings still reach the AI. This is also what works while the model is off.
 
@@ -172,7 +201,7 @@ user to accept the Gemma license and download it themselves. Using it means agre
 1. Open [huggingface.co/litert-community/embeddinggemma-300m](https://huggingface.co/litert-community/embeddinggemma-300m),
    sign in and accept Google's Gemma license.
 2. On the phone, download `embeddinggemma-300M_seq256_mixed-precision.tflite` and `sentencepiece.model`.
-3. In OpenMemo open Settings → AI service → Voice commands, tap **Import model files** and pick both files.
+3. In OpenMemo open Settings → Agent Settings → Voice commands, tap **Import model files** and pick both files.
 4. Type a sentence in **Try a sentence** and tap **Test** to see which action it maps to.
 
 The model loads in the background when the app starts (about 0.2 s once its examples are cached; the very
@@ -181,7 +210,7 @@ first load takes up to about 20 s). The matching threshold was tuned on the phon
 
 ### News on the dashboard
 
-**Apps → News** controls the news card on the glasses' dashboard.
+**More → News** controls the news card on the glasses' dashboard.
 
 - **Sources:** switch sources on or off by group (★ = on by default):
 
@@ -198,13 +227,42 @@ first load takes up to about 20 s). The matching threshold was tuned on the phon
 - **Update glasses** fetches now. Otherwise feeds refresh when the glasses connect and every 30 minutes.
 - The card shows 3 headlines (the glasses' format), so the next 3 rotate in every 10 minutes.
 
+### Who answers
+
+**Settings → Agent Settings → Who answers** picks the agent for questions asked from the glasses:
+
+| Choice | What it needs |
+|---|---|
+| **AI service (WebSocket)** | Your own server speaking OpenMemo's protocol on `/openmemo/v1` (below). The default. |
+| **OpenAI-compatible** | The base address of any `/v1/chat/completions` server (llama.cpp, vLLM, Ollama, OpenAI…), the model name and, if the server checks one, a Bearer key. **Thinking** sends `reasoning_effort`; `none` answers fastest on servers that support it. |
+| **Claude** | Your Anthropic API key and a model (default `claude-haiku-5-5`). |
+| **Gemini** | Your Google AI Studio key and a model. |
+
+The last three are asked straight from the phone. Only the question and the last six questions and answers
+(forgotten after 30 minutes without a question) are sent, and only to the chosen provider. Keys are stored
+encrypted. **Save & test** asks the agent for a short hello and shows the result. Proactive messages and
+recording uploads need the AI service, which can stay set up alongside an in-app agent.
+
+**Settings → Agent Settings → Voice → Read answers aloud** speaks the in-app agents' answers through the
+glasses' speakers (the phone's media output), in the answer language (Settings → System Language):
+
+| Choice | What it needs |
+|---|---|
+| **Off** | Nothing. Answers are text on the lens. The default. |
+| **Phone voice** | Android's text-to-speech with any engine (Google's, SherpaTTS…) and a voice for the answer language. Free and offline. |
+| **Speech server** | The address of any OpenAI-compatible `/v1/audio/speech` server (OpenAI, Kokoro…), a model, a voice and, if the server checks one, a Bearer key. If the server lists its voices (`/v1/audio/voices`, as Kokoro does), the Voice field offers them; any other name can still be typed. Pick a voice that speaks the answer language. |
+
+**Play voice replies in glasses** turns it off without losing the choice. A long-press or a new question
+stops an answer that is still being spoken. If the voice fails, the answer still shows and the AI tab says
+why. **Test** speaks a short sentence with the chosen voice.
+
 ### Your own AI service
 
 OpenMemo connects to your service over one WebSocket (`wss://…`). It sends what you said, then plays and
 shows whatever comes back, including long-running and proactive messages. Messages are queued and
 acknowledged, so nothing is lost when the connection drops.
 
-- **Settings → AI service:** enter the address and API key (stored encrypted).
+- **Settings → Agent Settings:** enter the address and API key (stored encrypted).
 - **Connecting your own AI application:** [docs/ai-integration/README.md](docs/ai-integration/README.md).
 - Spec: [docs/AI_SERVICE_PROTOCOL.md](docs/AI_SERVICE_PROTOCOL.md).
 - A working mock server (Python, speaks Hebrew and English on macOS): [tools/mock-ai-service](tools/mock-ai-service).
@@ -224,7 +282,7 @@ acknowledged, so nothing is lost when the connection drops.
 - Settings → Recordings also chooses the microphone (glasses or phone; the phone mic is used when the
   glasses' Bluetooth mic isn't available) and the part length.
 
-### Transcription (Hebrew and English)
+### Transcription (English, Hebrew and Spanish)
 
 **Settings → Recordings → Transcription.** A finished meeting is transcribed automatically (switchable), or
 tap a recording → **Transcribe**. The transcript shows under the recording, with **Copy** and **Share**, and
@@ -233,9 +291,10 @@ is also saved as `transcript.txt` next to the audio.
 | Engine | Where | Notes |
 |---|---|---|
 | **On the phone (Whisper)** (default) | fully on the phone, offline | Runs [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Pick and download a model in **Models**. |
-| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys and custom address from Settings → AI service → Speech to text. |
+| **Cloud or server** | OpenAI (`gpt-4o-transcribe`), ElevenLabs (Scribe) or any OpenAI-compatible server | Uses the keys, custom address and model from Settings → Agent Settings → Speech to text. |
 
-- **Language:** Hebrew (default), English or detect.
+- **Language:** English, Hebrew or Spanish, or detect for each recording (also Settings → System Language →
+  📝 Recordings).
 - **Send long recordings to the cloud:** with the phone engine, recordings over 15/30/60/120 minutes go to
   the cloud provider instead (much faster for long meetings).
 - **Models** (Settings → Recordings → Models). Downloaded from Hugging Face inside the app; you can also add any
@@ -311,15 +370,30 @@ Prompter tab:
 
 The current line always sits in the glasses' fixed focus box.
 
-### Maps and Spotify
+### Maps and Media
 
 - **Maps:** start directions in Google Maps. Each turn shows on the glasses' navigation screen with
   distance, road and arrival time. Needs notification access. Closed the navigation screen on the glasses?
-  Tap **Show on glasses** in Apps → Maps, or long-press the temple and say "show navigation".
-- **Spotify:** Apps → Spotify shows the song with ⏮ ⏯ ⏭. New songs pop up on the glasses (switchable),
-  and the voice commands and shortcuts panel control playback.
+  Tap **Show on glasses** in More → Maps, or long-press the temple and say "show navigation".
+- **Media:** More → Media follows whichever app is playing (Spotify, a podcast app, any player) with ⏮ ⏯ ⏭,
+  a position bar and skips of 5, 10 and 30 seconds back and forward (in apps that allow seeking). New tracks
+  pop up on the glasses (switchable), the voice commands and shortcuts panel control playback, and the menu
+  opens the playing app or any other media app.
 
 ### Glasses settings
+
+The **Device** tab holds what the glasses show, as the official app's Device tab does:
+- **Quick Launch:** the shortcuts panel (turn your head left, keep it centered or turn it right) and how far a head
+  turn has to go (head movement sensitivity). OpenMemo reads the
+  three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the
+  other two. Reconnecting does not overwrite the menu.
+- **Status area:** the clock style and the date and time formats. OpenMemo also sets the glasses' clock on connect.
+- **Component area:** choose which built-in card opens when you raise your head, and show, hide or reorder up to
+  four cards, and whether the function menu's entry follows them. You can put News first and still open on Calendar.
+  Each change goes to the connected glasses at once. The glasses don't report their cards, so the first change
+  replaces them with OpenMemo's list.
+- **Display:** wake on head-up, brightness, auto brightness, image height and distance (live preview on the lens),
+  screen-on time, and eco mode (dimmer, no wake word), in which one side of the display can be turned off.
 
 Settings → Glasses:
 - **Pairing:** the paired glasses, **Unpair glasses** (to use them with another phone, or pair them again: OpenMemo
@@ -328,29 +402,25 @@ Settings → Glasses:
   time. Turn on **Allow a second device for audio**, tap **Start pairing** (the glasses become visible for about a
   minute), then connect to *MemoMind One* from the other device's Bluetooth settings: it uses the glasses' speakers and mic, the phone keeps the display. The list shows the devices the
   glasses remember, with **Forget**.
-- **Shortcuts panel:** reads the three slots from the glasses on connect. Change one slot, and OpenMemo reads the IDs back without replacing the other two. Reconnecting does not overwrite the menu.
-- **Wake dashboard:** choose which built-in card opens when you raise your head, and show, hide or reorder up to four cards. You can put News first and still open on Calendar. Edit the phone draft, connect, then tap **Apply to glasses** to replace the native card list. An acknowledgement confirms receipt; the glasses do not report the dashboard order back.
 - **Temple button:** what the long-press does (talk to the AI and voice commands, meeting recording, or next page).
-- **Display:** brightness, auto brightness, image height and distance (live preview on the lens) and
-  screen-on time.
-- **Wake on head-up**, **wear detection** and the dashboard **clock style**.
+- **Wear detection**, the glasses' **wake word** and phone calendar sync.
 
 ## Apps (plugins)
 
-Every app under the **Apps** tab is a plugin folder. Gradle finds the folders, compiles them and lists
+Every plugin is a folder, shown on **More** or in the bottom bar. Gradle finds the folders, compiles them and lists
 them automatically.
 
 | Folder | In git | In which build |
 |---|---|---|
-| `plugins/<name>/` | yes | every build (Maps, News, Spotify) |
+| `plugins/<name>/` | yes | every build (Maps, News, Media) |
 | `local-plugins/<name>/` | no, git-ignored | every build on your machine, when the folder exists |
 
 A plugin is a folder with `plugin.properties` (`class=...`) and a Kotlin `object` implementing
 `OpenMemoPlugin`: a title, an icon, a Compose screen, and optional hooks for app start, notifications and
-voice. Full guide and template: **[docs/PLUGINS.md](docs/PLUGINS.md)**. The Spotify and News plugins are
+voice. Full guide and template: **[docs/PLUGINS.md](docs/PLUGINS.md)**. The Media and News plugins are
 small examples to copy.
 
-**Web mini-apps** don't need a build: open **Apps → My web apps** and paste HTML/JS. The page can call
+**Web mini-apps** don't need a build: open **More → My web apps** and paste HTML/JS. The page can call
 `window.MemoGlasses.showText(text, title)` to put text on the glasses.
 
 ## Build from source
@@ -423,6 +493,11 @@ Debug builds accept these broadcasts (`adb shell am broadcast -p com.openmemo.gl
 - The glasses can't delete a single notification, only clear all of them.
 - The dashboard news card shows 3 headlines at a time.
 - Hebrew speech through the glasses mic needs OpenAI, ElevenLabs or a Custom server (see [Speech to text](#speech-to-text)).
+- OpenMemo's own screens are in English whatever Settings → System Language → 📱 App says; it drives the lens
+  letters, quick replies and example script, not the app's text.
+- OpenMemo itself works in English, Hebrew and Spanish only; the glasses' other nine menu languages change
+  the glasses' menu and nothing else. Hebrew is not a glasses menu language, so Hebrew on the lens is
+  OpenMemo's own rendering and works whatever the glasses' menu is set to.
 - Android allows background microphone use only while OpenMemo's foreground service runs. After installing
   an update, **open the app once**.
 - OpenMemo and the official app can't be connected to the glasses at the same time.

@@ -1,6 +1,6 @@
 # Plugins
 
-Every app under the **Apps** tab is a plugin folder. Gradle finds the folders, adds their code to the
+Every plugin is a folder, shown on **More** or in the bottom bar. Gradle finds the folders, adds their code to the
 build and generates the plugin list (`Plugins.all`). There is nothing to register by hand.
 
 | Folder | In git | In which build | Examples |
@@ -12,7 +12,7 @@ build and generates the plugin list (`Plugins.all`). There is nothing to registe
 
 ```
 plugins/spotify/
-  plugin.properties        class=com.openmemo.plugins.spotify.SpotifyPlugin   (required)
+  plugin.properties        class=com.openmemo.plugins.spotify.MediaPlugin     (required)
   java/...                 Kotlin/Java sources (required)
   res/...                  resources (optional)
   AndroidManifest.xml      services / permissions to merge into the app (optional)
@@ -24,7 +24,7 @@ plugins/spotify/
 ```kotlin
 object MyPlugin : OpenMemoPlugin {
     override val title = "My app"
-    override val subtitle = "One line shown in the Apps list"
+    override val subtitle = "One line shown in Settings → App layout"
     override val icon = Icons.Default.Star
     override fun start(app: OpenMemoApp) { /* called once at app start */ }
     override fun onNotificationPosted(sbn: StatusBarNotification) = false   // optional; true = keep off glasses
@@ -44,7 +44,7 @@ to keep phone notifications off the glasses, `GlassesDisplayOwner.muteNotificati
 `onVoiceCommand(text)` gets what the user said after a glasses long-press, when it isn't one of the
 built-in actions (meeting recording, music). Return `true` to handle it; `false` lets it go on to the AI
 service. Built-in music actions reach plugins as fixed phrases: `next song`, `previous song`,
-`pause music`, `play music` (that's how the Spotify plugin is driven), so wording and language are
+`pause music`, `play music` (that's how the Media plugin is driven), so wording and language are
 already resolved.
 
 ## Build
@@ -57,5 +57,5 @@ already resolved.
 
 - **maps**: reads Google Maps' navigation notification and drives the glasses' native navigation screen.
 - **news**: fetches RSS feeds and fills the dashboard's news card (`0x02/0x08`, card type 6).
-- **spotify**: follows Spotify's media session; phone controls, voice commands, and each new song pops up on the glasses.
+- **spotify** (the Media page): follows whichever app is playing; phone controls and seeking, voice commands, and each new track pops up on the glasses. The folder keeps its old name.
 - **guitar** (local only): mirrors the Smart Guitar web app's chords and lyrics to the glasses.

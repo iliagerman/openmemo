@@ -25,12 +25,25 @@
 
     <!-- Calendar Sync & App Filter Listing -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- To-Do card: open tasks from jtx Board, where DAVx5 syncs CalDAV task lists -->
+    <uses-permission android:name="at.techbee.jtx.permission.READ" />
+    <!-- Optional: only to mark a task done when it is ticked off on the glasses -->
+    <uses-permission android:name="at.techbee.jtx.permission.WRITE" />
+    <!-- Optional: weather for where the phone is; a place picked by name needs none -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- Android 11+ package visibility: without this, SpeechRecognizer.isRecognitionAvailable() is false -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- The Media page's Open menu lists the installed media players. -->
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
         </intent>
     </queries>
 
