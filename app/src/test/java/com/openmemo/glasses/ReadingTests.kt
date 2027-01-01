@@ -67,4 +67,17 @@ class ReadingTests {
         assertEquals(1000, b.getInt(40))
         f.delete()
     }
+
+    @Test
+    fun aLongSentenceIsShownInLinesTheGlassesFit() {
+        val sentence = "If you have a previous version of Rust installed via rustup, you can update it with one command."
+        val lines = Reading.displayLines(sentence)
+        assertEquals(listOf("If you have a previous version of Rust installed via rustup,", "you can update it with one command."), lines)
+        assertTrue(lines.all { it.length <= Reading.LINE_MAX })
+        // No pause to break at: the last space that fits.
+        val plain = "Rust is a programming language empowering everyone to build reliable and efficient software"
+        assertTrue(Reading.displayLines(plain).all { it.length <= Reading.LINE_MAX })
+        assertEquals(plain, Reading.displayLines(plain).joinToString(" "))
+        assertEquals(listOf("Short."), Reading.displayLines("Short."))
+    }
 }

@@ -20,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -165,8 +167,7 @@ class ArticleReader(private val context: Context) {
                 index = i
                 file ?: continue
                 resumed.first { it }
-                chunkLine(i)
-                playFile(file)
+                playFile(file, Reading.displayLines(pieces[i].text))
                 runCatching { file.delete() }
             }
             // The end: next time it starts again from the title.
@@ -178,7 +179,31 @@ class ArticleReader(private val context: Context) {
 
     private fun chunkLine(i: Int) = pieces.getOrNull(i)?.let { showLine(it.text) }
 
-    private suspend fun playFile(file: File) = suspendCancellableCoroutine { cont ->
+    /**
+     * Plays [file], showing [lines] in turn: the glasses show 63 characters of a title, so a longer sentence goes by
+     * in parts, each for its share of the sentence's length.
+     */
+    private suspend fun playFile(file: File, lines: List<String>) = coroutineScope {
+        lines.firstOrNull()?.let(::showLine)
+        val follow = if (lines.size < 2) null else launch {
+            val total = lines.sumOf { it.length }.toDouble()
+            var shownUpTo = lines[0].length
+            for (next in lines.drop(1)) {
+                // Wait until playback reaches the next part's share (paused time doesn't count).
+                while (true) {
+                    val mp = player
+                    if (mp != null && runCatching { mp.duration > 0 && mp.currentPosition >= mp.duration * (shownUpTo / total) }.getOrDefault(false)) break
+                    delay(100)
+                }
+                showLine(next)
+                shownUpTo += next.length
+            }
+        }
+        playSound(file)
+        follow?.cancel()
+    }
+
+    private suspend fun playSound(file: File) = suspendCancellableCoroutine { cont ->
         val mp = MediaPlayer()
         player = mp
         mp.setAudioAttributes(ATTRIBUTES)
@@ -313,6 +338,24 @@ object Reading {
             current.append(piece)
         }
         if (current.isNotEmpty()) out += current.toString()
+        return out
+    }
+
+    /** The longest title the glasses' Lyrics card shows in full (measured: longer ones are cut at 63). */
+    const val LINE_MAX = 63
+
+    /** [text] as lines of at most [max] characters, broken after a comma or other pause if there's one, else a space. */
+    fun displayLines(text: String, max: Int = LINE_MAX): List<String> {
+        val out = mutableListOf<String>()
+        var rest = text.trim()
+        while (rest.length > max) {
+            val window = rest.substring(0, max + 1)
+            val pause = Regex("[,;:—–)]\\s").findAll(window).lastOrNull()?.range?.first?.plus(1)
+            val cut = pause?.takeIf { it >= max / 3 } ?: window.lastIndexOf(' ').takeIf { it > 0 } ?: max
+            out += rest.substring(0, cut).trim()
+            rest = rest.substring(cut).trim()
+        }
+        if (rest.isNotEmpty()) out += rest
         return out
     }
 
