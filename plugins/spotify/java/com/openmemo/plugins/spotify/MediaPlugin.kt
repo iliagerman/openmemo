@@ -311,9 +311,12 @@ object MediaPlugin : OpenMemoPlugin {
         val connected = app.transport.status.collectAsState().value.state == ConnectionState.CONNECTED
         val dynamic = app.settingsStore.settings.collectAsState().value.mediaDynamicDashboard
         SectionLabel("Lyrics card on the glasses")
+        Text("The glasses fill it themselves from whatever is playing: title, artist and progress, and the lines of " +
+            "players that put lyrics in the title (Salt Player) or of OpenMemo's read aloud. Put the card on the " +
+            "dashboard on the Device page, under Component area.", color = TextMuted, fontSize = 12.sp)
         GroupCard {
             SwitchRow("Dynamic dashboard", dynamic,
-                subtitle = "The official app's Lyrics setting of the same name. Put the card on the dashboard on the Device page, under Component area.",
+                subtitle = "The official app's Lyrics setting of the same name.",
                 enabled = connected) { on ->
                 app.settingsStore.update { it.copy(mediaDynamicDashboard = on) }
                 apply.send(MemoProtocol.setMediaDynamicDashboard(on))

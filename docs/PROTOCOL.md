@@ -123,6 +123,15 @@ glasses run the timer themselves (tap pauses, double tap skips a phase, a 2 s ho
 
 The editor offers Notifications (2), Calendar (11), Stocks (4), News (6), Idea Notes (8), Media/lyrics (12) and To-Do (9). Calendar has two forms: 11 Detailed and 10 Compact. The official app's display preference puts one or the other in the list and sends the events under it (**HCI capture** on 1.0.4.127, **verified** on the lens); OpenMemo offers the same choice, Detailed by default. Example: `11`, `[]`, `[6,11,4,2]` selects Calendar with News first. Card 14 (`cstyle_shortcut`) after the cards is the function menu's entry; the official app's "Show function menu entry" adds or drops it, and it doesn't count toward the four cards (**HCI capture** on 1.0.4.127). `01/06` does **not** report the dashboard list, so OpenMemo keeps its own copy and sends it whole on each change, as the official app does; it doesn't send it on reconnect. A dashboard ACK confirms receipt only. Quick Menu readback confirms the three reported IDs, not that every ID resolves to a native action.
 
+The Media/lyrics card (12) gets nothing over this protocol: the glasses fill it from standard Bluetooth AVRCP, which
+Android answers for the phone's current media button session, whatever app that is (**HCI capture** of the official
+app playing in VLC on 1.0.4.127: no phone-to-glasses message for the card, only AVRCP `GetElementAttributes` replies
+with title, artist and album; **verified** on the lens with OpenMemo's podcast player and read aloud). The card shows
+the title as a heading, the artist, and progress; each later title appears under it like the next lyric line, which
+is how Salt Player's lyrics show (it puts the current line in the title and "artist - song" in the artist). A title
+is cut at 63 characters (**verified**). Android picks the session of the app that is making the sound, so audio
+played by a text-to-speech engine's own app doesn't count for the app that asked for it.
+
 The Android unit tests share a packet and stock status fixture with an optional offline check. With the local 1.0.4.83 inspection folder and its `music-profile` Unicorn scripts, run `python tools/verify-native-settings.py /path/to/inspection-1.0.4.83` from the project root. This runs the packet through the original settings handlers and compares the launcher's restored order and selection. It does not use a Bluetooth radio.
 
 ### Live text (`0x03`)
