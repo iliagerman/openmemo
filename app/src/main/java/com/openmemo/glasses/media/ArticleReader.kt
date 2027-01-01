@@ -11,6 +11,18 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.SystemClock
+import android.media.MediaPlayer
+import android.os.Bundle
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
+import kotlin.coroutines.resume
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -25,20 +37,26 @@ data class Article(val key: String, val title: String, val source: String, val t
 /**
  * Reads an article aloud with the phone's text-to-speech, as a media session with a notification like
  * OpenMemo's podcast player: the Media page, the glasses' shortcuts, the lock screen and the notification
- * shade control it. Previous and Next move a paragraph; pausing and playing again carries on from the
- * paragraph it was in.
+ * shade control it. Previous and Next move a paragraph; pause and play carry on mid-sentence.
  *
- * Like Salt Player does with lyrics, the session's title is the sentence being spoken and its artist is
- * "source - article": Android passes the track details to the glasses, whose Lyrics card shows each new
- * title as the next line, so the article scrolls by on the card as it's read.
+ * The engine renders each sentence to a file (a couple ahead) and OpenMemo plays them itself. Android follows
+ * the app that's making the sound, so this makes read aloud the phone's playing media, whose track details
+ * Android passes to the glasses. Like Salt Player with lyrics, the title is the sentence being spoken and the
+ * artist is "source - article", so the glasses' Lyrics card shows the article line by line as it's read.
  */
 class ArticleReader(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val audio = context.getSystemService(AudioManager::class.java)
+    private val dir = File(context.cacheDir, "read-aloud")
     private var tts: TextToSpeech? = null
-    private var ready = false
-    private var chunks: List<String> = emptyList()
+    private var engineReady: CompletableDeferred<TextToSpeech?>? = null
+    private var pieces: List<Reading.Piece> = emptyList()
+    private val rendered = HashMap<Int, CompletableDeferred<File?>>()
     private var index = 0
     private var rate = 1f
+    private var job: Job? = null
+    private var player: MediaPlayer? = null
+    private val resumed = MutableStateFlow(true)
 
     private val _article = MutableStateFlow<Article?>(null)
     val article: StateFlow<Article?> = _article.asStateFlow()
@@ -68,11 +86,11 @@ class ArticleReader(private val context: Context) {
 
     /** Starts reading [article] from its title at [speed], or carries on if it's the one loaded. */
     fun read(article: Article, speed: Float = 1f) {
-        rate = speed
         if (_article.value?.key == article.key) { resume(); return }
-        stopSpeaking()
+        close()
+        rate = speed
         _article.value = article
-        chunks = Reading.chunks(article.title, article.text, TextToSpeech.getMaxSpeechInputLength())
+        pieces = Reading.pieces(article.title, article.text, TextToSpeech.getMaxSpeechInputLength())
         index = 0
         line = ""
         showLine(article.title)
@@ -82,68 +100,117 @@ class ArticleReader(private val context: Context) {
 
     fun resume() {
         if (_article.value == null || _playing.value) return
-        if (index >= chunks.size) index = 0
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
         _playing.value = true
         context.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         publish()
-        engine { speakFrom(index) }
+        if (job?.isActive == true) { player?.start(); resumed.value = true }
+        else playFrom(if (index >= pieces.size) 0 else index)
     }
 
     fun pause() {
         if (!_playing.value) return
-        stopSpeaking()
+        resumed.value = false
+        runCatching { player?.takeIf { it.isPlaying }?.pause() }
+        stopped()
         publish()
     }
 
-    /** Moves [by] paragraphs (chunks) and reads on from there if it was reading. */
+    /** Moves [by] paragraphs and reads on from there if it was reading. */
     fun jump(by: Int) {
-        if (_article.value == null) return
-        index = (index + by).coerceIn(0, (chunks.size - 1).coerceAtLeast(0))
-        if (_playing.value) tts?.let { speakFrom(index) }
+        if (_article.value == null || pieces.isEmpty()) return
+        index = Reading.paragraphStart(pieces, index, by)
+        chunkLine(index)
+        if (_playing.value) playFrom(index) else { job?.cancel(); releasePlayer() }
     }
 
     /** Stops and unloads the article. */
     fun close() {
-        stopSpeaking()
+        if (_playing.value) stopped()
+        job?.cancel(); job = null
+        releasePlayer()
+        rendered.clear()
+        dir.deleteRecursively()
         _article.value = null
         session.isActive = false
         notifier.hide()
     }
 
-    private fun speakFrom(from: Int) {
-        val engine = tts ?: return
+    /** Plays each piece from [from], rendering a couple ahead, showing each as it starts. */
+    private fun playFrom(from: Int) {
+        job?.cancel()
+        releasePlayer()
+        resumed.value = true
+        job = scope.launch {
+            for (i in from until pieces.size) {
+                index = i
+                for (ahead in i..minOf(i + AHEAD, pieces.size - 1)) render(ahead)
+                val file = rendered[i]?.await() ?: continue
+                resumed.first { it }
+                chunkLine(i)
+                playFile(file)
+                runCatching { file.delete() }
+                rendered.remove(i)
+            }
+            // The end: next time it starts again from the title.
+            index = pieces.size
+            if (_playing.value) stopped()
+            publish()
+        }
+    }
+
+    private fun chunkLine(i: Int) = pieces.getOrNull(i)?.let { showLine(it.text) }
+
+    private suspend fun playFile(file: File) = suspendCancellableCoroutine { cont ->
+        val mp = MediaPlayer()
+        player = mp
+        mp.setAudioAttributes(ATTRIBUTES)
+        mp.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
+        mp.setOnErrorListener { _, what, _ -> Log.w(TAG, "playing a sentence failed ($what)"); if (cont.isActive) cont.resume(Unit); true }
+        runCatching { mp.setDataSource(file.path); mp.prepare(); mp.start() }
+            .onFailure { Log.w(TAG, "sentence file: ${it.message}"); if (cont.isActive) cont.resume(Unit) }
+        cont.invokeOnCancellation { scope.launch { if (player === mp) releasePlayer() } }
+    }
+
+    private fun releasePlayer() {
+        runCatching { player?.release() }
+        player = null
+    }
+
+    /** Starts the engine rendering piece [i] to a file, once. */
+    private suspend fun render(i: Int) {
+        if (rendered.containsKey(i)) return
+        val done = CompletableDeferred<File?>()
+        rendered[i] = done
+        val engine = engine() ?: run { done.complete(null); return }
+        dir.mkdirs()
+        val file = File(dir, "$i.wav")
         engine.setSpeechRate(rate)
         engine.setLanguage(Reading.locale(_article.value?.text.orEmpty()))
-        engine.stop()
-        chunks.drop(from).forEachIndexed { i, chunk ->
-            engine.speak(chunk, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, (from + i).toString())
+        waiting[i.toString()] = done to file
+        if (engine.synthesizeToFile(pieces[i].text, Bundle(), file, i.toString()) != TextToSpeech.SUCCESS) {
+            waiting.remove(i.toString()); done.complete(null)
         }
     }
 
-    private fun stopSpeaking() {
-        val wasPlaying = _playing.value
-        _playing.value = false
-        tts?.stop()
-        if (wasPlaying) {
-            runCatching { context.unregisterReceiver(noisy) }
-            audio.abandonAudioFocusRequest(focus)
-        }
-    }
+    private val waiting = java.util.concurrent.ConcurrentHashMap<String, Pair<CompletableDeferred<File?>, File>>()
 
-    private fun engine(then: () -> Unit) {
-        tts?.takeIf { ready }?.let { then(); return }
-        if (tts != null) return
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status != TextToSpeech.SUCCESS) {
-                Log.w(TAG, "no text-to-speech engine ($status)")
-                tts = null; stopSpeaking(); publish(); return@TextToSpeech
+    private suspend fun engine(): TextToSpeech? {
+        val pending = engineReady ?: CompletableDeferred<TextToSpeech?>().also { d ->
+            engineReady = d
+            tts = TextToSpeech(context.applicationContext) { status ->
+                if (status != TextToSpeech.SUCCESS) { Log.w(TAG, "no text-to-speech engine ($status)"); d.complete(null) }
+                else { tts?.setOnUtteranceProgressListener(progress); d.complete(tts) }
             }
-            ready = true
-            tts?.setAudioAttributes(ATTRIBUTES)
-            tts?.setOnUtteranceProgressListener(progress)
-            if (_playing.value) speakFrom(index)
         }
+        return pending.await()
+    }
+
+    private val progress = object : UtteranceProgressListener() {
+        override fun onStart(id: String?) {}
+        override fun onDone(id: String?) { waiting.remove(id)?.let { (d, f) -> d.complete(f) } }
+        @Deprecated("Deprecated in Java")
+        override fun onError(id: String?) { Log.w(TAG, "rendering $id failed"); waiting.remove(id)?.first?.complete(null) }
     }
 
     private var line = ""
@@ -160,29 +227,11 @@ class ArticleReader(private val context: Context) {
             .build())
     }
 
-    private val progress = object : UtteranceProgressListener() {
-        override fun onStart(id: String?) {
-            val i = id?.toIntOrNull() ?: return
-            index = i
-            // Engines that don't report words still show each paragraph's first sentence.
-            chunks.getOrNull(i)?.let { showLine(Reading.sentenceAt(it, 0)) }
-        }
-
-        // The word being spoken: show its sentence when that changes.
-        override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
-            val i = id?.toIntOrNull() ?: return
-            chunks.getOrNull(i)?.let { showLine(Reading.sentenceAt(it, start)) }
-        }
-        override fun onDone(id: String?) {
-            val i = id?.toIntOrNull() ?: return
-            if (i == chunks.size - 1) {
-                // The end: next time it starts again from the title.
-                index = chunks.size
-                stopSpeaking(); publish()
-            }
-        }
-        @Deprecated("Deprecated in Java")
-        override fun onError(id: String?) { Log.w(TAG, "speech error at $id"); stopSpeaking(); publish() }
+    /** Paused or done: lets go of focus and the unplug watch. */
+    private fun stopped() {
+        _playing.value = false
+        runCatching { context.unregisterReceiver(noisy) }
+        audio.abandonAudioFocusRequest(focus)
     }
 
     private fun publish() {
@@ -206,13 +255,14 @@ class ArticleReader(private val context: Context) {
 
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(ATTRIBUTES)
-        .setOnAudioFocusChangeListener { if (it != AudioManager.AUDIOFOCUS_GAIN) pause() }
+        .setOnAudioFocusChangeListener { if (it != AudioManager.AUDIOFOCUS_GAIN) scope.launch { pause() } }
         .build()
 
     private companion object {
         const val NOTIFICATION_ID = 7302
         const val BACK = "back"
         const val FORWARD = "forward"
+        const val AHEAD = 2
         const val TAG = "OpenMemoReader"
         // USAGE_ASSISTANT was inaudible on Bluetooth glasses (see PhoneVoice).
         val ATTRIBUTES: AudioAttributes = AudioAttributes.Builder()
@@ -240,14 +290,21 @@ object Reading {
         return out
     }
 
-    /** The sentence of [text] that [offset] falls in, trimmed. */
-    fun sentenceAt(text: String, offset: Int): String {
-        var start = 0
-        for (m in SENTENCE_END.findAll(text)) {
-            if (m.range.last >= offset) return text.substring(start, m.range.first).trim().ifEmpty { text.trim() }
-            start = m.range.last + 1
+    /** A sentence to speak (or a cut of a long one), and the paragraph it's in (0 is the title). */
+    data class Piece(val text: String, val paragraph: Int)
+
+    /** The title, then each paragraph's sentences, each at most [max] long: spoken and shown one at a time. */
+    fun pieces(title: String, text: String, max: Int): List<Piece> =
+        chunks(title, text, max).flatMapIndexed { p, chunk ->
+            chunk.split(SENTENCE_END).map { it.trim() }.filter { it.isNotEmpty() }.map { Piece(it, p) }
         }
-        return text.substring(start.coerceAtMost(text.length)).trim()
+
+    /** The first piece of the paragraph [by] paragraphs from the one piece [at] is in. */
+    fun paragraphStart(pieces: List<Piece>, at: Int, by: Int): Int {
+        if (pieces.isEmpty()) return 0
+        val here = pieces[at.coerceIn(0, pieces.size - 1)].paragraph
+        val target = (here + by).coerceIn(0, pieces.last().paragraph)
+        return pieces.indexOfFirst { it.paragraph == target }
     }
 
     private val SENTENCE_END = Regex("(?<=[.!?…])\\s+")

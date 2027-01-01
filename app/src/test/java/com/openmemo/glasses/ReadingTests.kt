@@ -38,12 +38,18 @@ class ReadingTests {
     }
 
     @Test
-    fun findsTheSentenceBeingSpoken() {
-        val text = "First one. Second one! Third… Last"
-        assertEquals("First one.", Reading.sentenceAt(text, 0))
-        assertEquals("First one.", Reading.sentenceAt(text, 6))
-        assertEquals("Second one!", Reading.sentenceAt(text, 11))
-        assertEquals("Third…", Reading.sentenceAt(text, 24))
-        assertEquals("Last", Reading.sentenceAt(text, 31))
+    fun piecesAreSentencesThatKnowTheirParagraph() {
+        val pieces = Reading.pieces("Title", "One. Two.\nThree.", 4000)
+        assertEquals(listOf("Title", "One.", "Two.", "Three."), pieces.map { it.text })
+        assertEquals(listOf(0, 1, 1, 2), pieces.map { it.paragraph })
+    }
+
+    @Test
+    fun previousAndNextGoToAParagraphsFirstSentence() {
+        val pieces = Reading.pieces("Title", "One. Two.\nThree. Four.", 4000)
+        // From "Two." (paragraph 1): next is "Three.", previous the title, staying put at either end.
+        assertEquals(pieces.indexOfFirst { it.text == "Three." }, Reading.paragraphStart(pieces, 2, 1))
+        assertEquals(0, Reading.paragraphStart(pieces, 2, -1))
+        assertEquals(pieces.indexOfFirst { it.text == "Three." }, Reading.paragraphStart(pieces, 4, 1))
     }
 }
